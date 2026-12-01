@@ -1,9 +1,9 @@
-"""Part 4: Playwright code (Chromium). If Chromium is missing, it installs it itself, and remembers the result."""
+"""Part 4: Playwright code (Chromium). If Chromium is missing when a task starts, it installs it itself."""
 import asyncio
 import subprocess
 import sys
 
-READY = {"ok": False, "detail": ""}          # remembered after the first successful check
+READY = {"ok": False}                         # remembered after the first successful start
 
 
 def _install_chromium() -> str:
@@ -13,30 +13,6 @@ def _install_chromium() -> str:
     if r.returncode != 0:
         return ((r.stderr or r.stdout) or "unknown error").strip()[-200:]
     return ""
-
-
-async def ensure_chromium():
-    """Returns (ok, detail). Checks once; if Chromium is missing, installs it, then checks again."""
-    if READY["ok"]:
-        return True, ""
-    from playwright.async_api import async_playwright
-    detail = ""
-    for attempt in range(2):
-        try:
-            async with async_playwright() as p:
-                b = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
-                await b.close()
-            READY.update(ok=True, detail="")
-            return True, ""
-        except Exception as e:
-            detail = str(e)[:200]
-            if attempt == 0:                       # first failure: install Chromium, then try again
-                err = await asyncio.to_thread(_install_chromium)
-                if err:
-                    detail = "Chromium install failed: " + err
-                    break
-    READY.update(ok=False, detail=detail)
-    return False, detail
 
 
 class Browser:
@@ -72,15 +48,22 @@ class Browser:
 
 
 async def open():
-    ok, detail = await ensure_chromium()
-    if not ok:
-        raise RuntimeError(detail or "Chromium browser is not available on this server.")
     from playwright.async_api import async_playwright
-    pw = await async_playwright().start()
-    try:
-        browser = await pw.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
-        page = await browser.new_page()
-    except Exception:
-        await pw.stop()
-        raise
-    return Browser(pw, browser, page)
+    args = ["--no-sandbox", "--disable-dev-shm-usage"]
+
+    for attempt in range(2):
+        pw = await async_playwright().start()
+        try:
+            browser = await pw.chromium.launch(headless=True, args=args)
+            page = await browser.new_page()
+            READY["ok"] = True
+            return Browser(pw, browser, page)
+        except Exception as e:
+            await pw.stop()
+            if attempt == 0 and not READY["ok"]:
+                # Chromium is missing: install it once, then try again.
+                err = await asyncio.to_thread(_install_chromium)
+                if err:
+                    raise RuntimeError("Chromium install failed: " + err) from e
+                continue
+            raise RuntimeError("Chromium browser could not start: " + str(e)[:200]) from e
