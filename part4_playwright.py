@@ -1,4 +1,4 @@
-"""Part 4: Playwright code (Firefox on the server, no APK needed)."""
+"""Part 4: Playwright code (Chromium browser, runs on Render or any Linux server)."""
 class Browser:
     def __init__(self, pw, browser, page):
         self.pw, self.browser, self.page = pw, browser, page
@@ -29,9 +29,12 @@ async def open():
     from playwright.async_api import async_playwright
     pw = await async_playwright().start()
     try:
-        browser = await pw.firefox.launch(headless=True)
+        # --no-sandbox is needed when the server runs as root (as on Render).
+        browser = await pw.chromium.launch(headless=True, args=["--no-sandbox"])
         page = await browser.new_page()
-    except Exception:
+    except Exception as e:
         await pw.stop()
+        if "Executable doesn't exist" in str(e) or "playwright install" in str(e):
+            raise RuntimeError("Chromium is not installed on this server: run 'playwright install --with-deps chromium'.")
         raise
     return Browser(pw, browser, page)
