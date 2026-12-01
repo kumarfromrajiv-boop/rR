@@ -5,13 +5,13 @@ import re
 
 async def check(browser, busy):
     exists, detail = False, ""
-    if browser == "playwright":                   # Firefox through Playwright
+    if browser == "playwright":                   # Chromium through Playwright
         try:
             from playwright.async_api import async_playwright
             async with async_playwright() as p:
-                exists = os.path.exists(p.firefox.executable_path)
+                exists = os.path.exists(p.chromium.executable_path)
             if not exists:
-                detail = "Run: playwright install --with-deps firefox"
+                detail = "Run: playwright install --with-deps chromium"
         except ImportError:
             detail = "Playwright package is not installed."
         except Exception as e:
