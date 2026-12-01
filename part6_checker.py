@@ -1,5 +1,4 @@
-"""Part 6: checks that the chosen browser exists on the server, and whether it is Live or Busy."""
-import os
+"""Part 6: checks that the chosen browser can really open on the server, and whether it is Live or Busy."""
 import re
 
 
@@ -9,13 +8,18 @@ async def check(browser, busy):
         try:
             from playwright.async_api import async_playwright
             async with async_playwright() as p:
-                exists = os.path.exists(p.chromium.executable_path)
-            if not exists:
-                detail = "Run: playwright install --with-deps chromium"
+                # Try to really open the browser: this works whatever the install folder looks like.
+                b = await p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+                await b.close()
+            exists = True
         except ImportError:
             detail = "Playwright package is not installed."
         except Exception as e:
-            detail = str(e)[:150]
+            msg = str(e)
+            if "Executable doesn't exist" in msg or "playwright install" in msg.lower():
+                detail = "Run: python -m playwright install --with-deps chromium"
+            else:
+                detail = msg[:150]
     else:
         detail = "Unknown browser."
     return {"exists": exists, "status": ("Busy" if busy else "Live") if exists else None, "detail": detail}
