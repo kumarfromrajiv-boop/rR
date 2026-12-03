@@ -8,6 +8,8 @@ from types import SimpleNamespace
 from fastapi import Request
 from fastapi.responses import StreamingResponse
 
+import part7_status as status
+
 clients: set[asyncio.Queue] = set()
 history: list[dict] = []
 job = None
@@ -19,17 +21,28 @@ def _send(q: asyncio.Queue, m: dict) -> None:
     q.put_nowait(m)
 
 
+def emit_status() -> None:
+    """Sends the current task status (part 7) to every open page. Not kept in history."""
+    m = {"role": "status", **status.snapshot()}
+    for c in list(clients):
+        _send(c, m)
+
+
 def emit(role: str, text: str) -> None:
     m = {"role": role, "text": text}
     history.append(m)
+    if role in ("ai", "step"):
+        status.add(role, text)
     for c in list(clients):
         _send(c, m)
+    emit_status()
 
 
 def state() -> None:
     m = {"role": "state", "running": job is not None, "waiting": waiter is not None}
     for c in list(clients):
         _send(c, m)
+    emit_status()
 
 
 def is_busy() -> bool:
@@ -41,6 +54,7 @@ def attach(request: Request) -> StreamingResponse:
     for m in history:
         _send(q, m)
     _send(q, {"role": "state", "running": job is not None, "waiting": waiter is not None})
+    _send(q, {"role": "status", **status.snapshot()})
     clients.add(q)
 
     async def gen():
@@ -62,6 +76,7 @@ def start(info: dict, run) -> None:
     global job, _task
     history.clear()
     job = {**info, "stopped": False, "pending": [], "br": None}
+    status.start(info["task"], info["url"])
     emit("user", f"{info['task']}\n{info['url']}")
     state()
     _task = asyncio.create_task(_run(job, run))
@@ -71,6 +86,8 @@ async def _run(j: dict, run) -> None:
     global job, waiter
     try:
         await run(j, SimpleNamespace(say=say, step=step, ask=ask))
+    except asyncio.CancelledError:
+        raise                                                  # Stop pressed: the task was cancelled on purpose
     except Exception as e:
         print(f"[part1] task failed: {e}", flush=True)           # technical reason: server log only
         hi = bool(re.search(r"[\u0900-\u097F]", str(j.get("task", ""))))
@@ -79,6 +96,7 @@ async def _run(j: dict, run) -> None:
     finally:
         job = None
         waiter = None
+        status.finish()
         state()
 
 
@@ -89,12 +107,16 @@ def reply(text: str) -> None:
     if not text:
         return
     emit("user", text)
+    if job is None:
+        emit("ai", "अभी कोई काम नहीं चल रहा। नया काम शुरू करने के लिए Start दबाइए।")
+        return
     if waiter is not None and not waiter.done():
         w, waiter = waiter, None
         w.set_result(text)
         state()
-    elif job:
+    else:
         job["pending"].append(text)
+        emit("step", "आपका संदेश नोट कर लिया है, अगले कदम में उसका ध्यान रखा जाएगा।")
 
 
 def stop() -> None:
@@ -105,6 +127,8 @@ def stop() -> None:
     if waiter is not None and not waiter.done():
         w, waiter = waiter, None
         w.set_result(None)
+    if _task is not None and not _task.done():
+        _task.cancel()                                         # really stop the work, even if it is stuck in the browser
 
 
 def say(t) -> None:
