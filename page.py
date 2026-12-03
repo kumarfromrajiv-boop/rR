@@ -49,6 +49,11 @@ input[type=checkbox]{accent-color:var(--blue);width:22px;height:22px}
 
 /* Page 3: Chat */
 #chat{display:flex;flex-direction:column;height:100%;max-width:760px;margin:0 auto}
+.live{margin:12px 16px 0;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:10px 14px;font-size:.92rem}
+.live b{color:var(--blue2)}
+.live details{margin-top:6px}
+.live summary{cursor:pointer;color:var(--muted)}
+.live ol{margin:6px 0 0;padding-left:20px;max-height:40vh;overflow:auto;color:var(--muted)}
 #log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
 .msg{max-width:82%;padding:10px 14px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere}
 .msg.user{align-self:flex-start;background:var(--userbg);border:1px solid var(--line);border-bottom-left-radius:4px}
@@ -88,12 +93,18 @@ input[type=checkbox]{accent-color:var(--blue);width:22px;height:22px}
 
 <!-- Page 3: Chat -->
 <main id="chat" hidden>
+  <div id="live" class="live" hidden>
+    <div><b>काम:</b> <span id="ltask"></span></div>
+    <div><b>अभी:</b> <span id="lnow">—</span></div>
+    <details><summary>पूरा ब्यौरा</summary><ol id="lsteps"></ol></details>
+  </div>
   <div id="log" aria-live="polite"></div>
   <form class="bar" id="form">
     <input id="text" placeholder="Reply to the AI…" autocomplete="off" aria-label="Reply">
     <button class="btn" type="submit">Send</button>
-    <button class="btn stop" type="button" id="stop" disabled>Stop</button>
     <button class="btn alt" type="button" id="msgbtn" disabled>Message</button>
+    <button class="btn alt" type="button" id="startbtn" disabled>Start</button>
+    <button class="btn stop" type="button" id="stop" disabled>Stop</button>
   </form>
 </main>
 
@@ -146,13 +157,32 @@ go.addEventListener('click', async () => {
   else { err.textContent = (await r.json()).error || 'Could not start.'; check(); }
 });
 
+// Live status box: what the task is, what the server is doing now, and the full list on tap
+function renderLive(m) {
+  $('#live').hidden = !m.task;
+  $('#ltask').textContent = m.task || '';
+  $('#lnow').textContent = m.running ? (m.now || 'शुरू हो रहा है…') : 'काम खत्म';
+  const ol = $('#lsteps');
+  ol.innerHTML = '';
+  (m.steps || []).forEach(s => { const li = document.createElement('li'); li.textContent = s; ol.appendChild(li); });
+}
+
 // Chat page
 function listen() {
   const log = $('#log'), stop = $('#stop');
+  if (es) es.close();
   es = new EventSource('/api/events');
+  // The server sends the whole history again on every (re)connect, so start from an empty log each time.
+  es.onopen = () => { log.innerHTML = ''; };
   es.onmessage = e => {
     const m = JSON.parse(e.data);
-    if (m.role === 'state') { stop.disabled = !m.running; $('#msgbtn').disabled = !m.running; return; }
+    if (m.role === 'status') { renderLive(m); return; }
+    if (m.role === 'state') {
+      stop.disabled = !m.running;
+      $('#msgbtn').disabled = !m.running;
+      $('#startbtn').disabled = !!m.running;
+      return;
+    }
     const d = document.createElement('div');
     d.className = 'msg ' + m.role; d.textContent = m.text;
     log.appendChild(d); log.scrollTop = log.scrollHeight;
@@ -167,6 +197,7 @@ $('#stop').addEventListener('click', () => post('/api/stop'));
 
 // Message page
 $('#msgbtn').addEventListener('click', () => { location.hash = 'message'; });
+$('#startbtn').addEventListener('click', () => { location.hash = 'task'; });
 $('#mback').addEventListener('click', () => { location.hash = 'chat'; });
 $('#mnext').addEventListener('click', async () => {
   const send = $('#msend').value.trim(), notify = $('#mnotify').value.trim(), merr = $('#merr');
