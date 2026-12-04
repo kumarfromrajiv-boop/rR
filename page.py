@@ -70,7 +70,7 @@ input[type=checkbox]{accent-color:var(--blue);width:22px;height:22px}
 <!-- Page 1: Welcome -->
 <main id="welcome">
   <h1>Welcome to AI Browser</h1>
-  <div><a class="btn" href="#choose">Start</a></div>
+  <div><button class="btn" type="button" onclick="go('choose')">Start</button></div>
 </main>
 
 <!-- Page 2a: Choose the AI -->
@@ -148,6 +148,8 @@ input[type=checkbox]{accent-color:var(--blue);width:22px;height:22px}
 
 <script>
 const $ = s => document.querySelector(s);
+// पेज बदलें, history में नई एंट्री न जोड़ें (ताकि Start दबाने पर एक पेज पीछे न जाए)
+function go(p) { location.replace('#' + p); }
 const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) });
 
 // Which AI the user picked on the Choose page: 'claude' or 'chat'
@@ -166,37 +168,37 @@ function show() {
 addEventListener('hashchange', show);
 
 // Choose page
-$('#pickchat').addEventListener('click', () => { chosenAI = 'chat'; location.hash = 'chatstart'; });
-$('#pickclaude').addEventListener('click', () => { chosenAI = 'claude'; location.hash = 'task'; });
-$('#chback').addEventListener('click', () => { location.hash = ''; });
+$('#pickchat').addEventListener('click', () => { chosenAI = 'chat'; go('chatstart'); });
+$('#pickclaude').addEventListener('click', () => { chosenAI = 'claude'; go('task'); });
+$('#chback').addEventListener('click', () => { go(''); });
 
 // AI चैट start: the user writes the job; the AI asks the rest, one question at a time
-$('#cback').addEventListener('click', () => { location.hash = 'choose'; });
+$('#cback').addEventListener('click', () => { go('choose'); });
 $('#cgo').addEventListener('click', async () => {
   const task = $('#cjob').value.trim(), cerr = $('#cerr');
   cerr.textContent = '';
   if (!task) { cerr.textContent = 'पहले बताइए क्या करवाना है।'; return; }
   const r = await post('/api/task', { url: '', task, how: '', step_by_step: false, steps: '',
     browser: 'playwright', ai: 'chat' });
-  if (r.ok) { lastUrl = ''; if (es) { es.close(); es = null; } $('#log').innerHTML = ''; $('#cjob').value = ''; location.hash = 'chat'; }
+  if (r.ok) { lastUrl = ''; if (es) { es.close(); es = null; } $('#log').innerHTML = ''; $('#cjob').value = ''; go('chat'); }
   else { cerr.textContent = (await r.json()).error || 'Could not start.'; }
 });
 
 // Task page (Claude)
-const st = $('#status'), go = $('#go'), err = $('#err');
+const st = $('#status'), go_btn = $('#go'), err = $('#err');
 async function check() {
   const b = document.querySelector('input[name=browser]:checked');
   if (!b) return;
-  st.hidden = false; st.className = 'pill'; st.textContent = 'Checking…'; go.disabled = true;
+  st.hidden = false; st.className = 'pill'; st.textContent = 'Checking…'; go_btn.disabled = true;
   const r = await (await fetch('/api/check?browser=' + b.value)).json();
   st.className = 'pill ' + (!r.exists ? 'no' : r.status === 'Live' ? 'live' : 'busy');
   st.textContent = !r.exists ? 'Not found on server' + (r.detail ? ': ' + r.detail : '')
     : 'Found on server · ' + r.status + (r.status === 'Busy' ? ' (one task at a time)' : '');
-  go.disabled = !(r.exists && r.status === 'Live');
+  go_btn.disabled = !(r.exists && r.status === 'Live');
 }
 document.querySelectorAll('input[name=browser]').forEach(i => i.addEventListener('change', check));
 $('#sbs').addEventListener('change', () => { $('#stepsbox').hidden = !$('#sbs').checked; });
-go.addEventListener('click', async () => {
+go_btn.addEventListener('click', async () => {
   err.textContent = '';
   const url = $('#url').value.trim(), task = $('#job').value.trim();
   if (!url || !task) { err.textContent = 'Enter a URL and what should be done.'; return; }
@@ -204,7 +206,7 @@ go.addEventListener('click', async () => {
   if (sbs && !steps) { err.textContent = 'Write the steps, or untick Step by step.'; return; }
   const r = await post('/api/task', { url, task, how: $('#how').value.trim(), step_by_step: sbs, steps: sbs ? steps : '',
     browser: document.querySelector('input[name=browser]:checked').value, ai: 'claude' });
-  if (r.ok) { lastUrl = url; if (es) { es.close(); es = null; } $('#log').innerHTML = ''; location.hash = 'chat'; }
+  if (r.ok) { lastUrl = url; if (es) { es.close(); es = null; } $('#log').innerHTML = ''; go('chat'); }
   else { err.textContent = (await r.json()).error || 'Could not start.'; check(); }
 });
 
@@ -261,14 +263,14 @@ $('#form').addEventListener('submit', e => {
 $('#stop').addEventListener('click', () => post('/api/stop'));
 
 // Message page
-$('#msgbtn').addEventListener('click', () => { location.hash = 'message'; });
-$('#mback').addEventListener('click', () => { location.hash = 'chat'; });
+$('#msgbtn').addEventListener('click', () => { go('message'); });
+$('#mback').addEventListener('click', () => { go('chat'); });
 $('#mnext').addEventListener('click', async () => {
   const send = $('#msend').value.trim(), notify = $('#mnotify').value.trim(), merr = $('#merr');
   merr.textContent = '';
   if (!send && !notify) { merr.textContent = 'Write the messages to send, or what you want to be told about.'; return; }
   const r = await post('/api/message', { send, notify });
-  if (r.ok) { $('#msend').value = ''; $('#mnotify').value = ''; location.hash = 'chat'; }
+  if (r.ok) { $('#msend').value = ''; $('#mnotify').value = ''; go('chat'); }
   else { merr.textContent = (await r.json()).error || 'Could not save.'; }
 });
 
