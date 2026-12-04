@@ -20,8 +20,8 @@ h1{font-size:clamp(2.2rem,7vw,4.2rem);line-height:1.05;margin:0;letter-spacing:-
 .btn.stop{background:transparent;color:var(--bad);border:1px solid var(--bad)}
 .btn.stop:disabled{border-color:var(--line);color:var(--muted)}
 
-/* Page 2: Choose AI + Task */
-#choose,#task,#message{max-width:640px;margin:0 auto;padding:24px 16px 48px}
+/* Pages 2: Choose AI, AI chat start, Task */
+#choose,#chatstart,#task,#message{max-width:640px;margin:0 auto;padding:24px 16px 48px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;display:grid;gap:16px}
 label,legend{font-weight:600}
 fieldset{border:1px solid var(--line);border-radius:10px;padding:12px;margin:0;display:grid;gap:8px}
@@ -78,13 +78,22 @@ input[type=checkbox]{accent-color:var(--blue);width:22px;height:22px}
     <button class="btn" type="button" id="pickchat">AI चैट (GPT-6 Luna)</button>
     <button class="btn alt" type="button" id="pickclaude">Claude</button>
   </div>
-  <p class="intro">Claude को आप काम और वेबसाइट बताते हैं। AI चैट भी इसी तरह काम करता है, बस दूसरा मॉडल चलता है।</p>
+  <p class="intro">AI चैट में आप सिर्फ़ काम बताते हैं। AI ज़रूरी सवाल पूछेगा और खुद वेबसाइट चुनेगा। Claude में वेबसाइट का पता खुद देना होता है।</p>
   <div class="row"><button class="btn alt" id="chback" type="button">Back</button></div>
 </div></main>
 
-<!-- Page 2b: Task -->
+<!-- Page 2b: AI चैट start: the user writes the job, then the AI asks what it needs -->
+<main id="chatstart" hidden><div class="card">
+  <h2 class="ptitle">AI चैट</h2>
+  <p class="intro">बताइए क्या करवाना है। AI एक-एक करके ज़रूरी सवाल पूछेगा, आप जवाब देते जाइए।</p>
+  <div><label for="cjob">आप क्या करवाना चाहते हैं?</label><textarea id="cjob"></textarea></div>
+  <p id="cerr" class="err" role="alert"></p>
+  <div class="row"><button class="btn alt" id="cback" type="button">Back</button><button class="btn" id="cgo" type="button">शुरू करें</button></div>
+</div></main>
+
+<!-- Page 2c: Task (Claude) -->
 <main id="task" hidden><div class="card">
-  <p class="intro">AI: <b id="ainame">Claude</b></p>
+  <p class="intro">AI: <b>Claude</b></p>
   <fieldset><legend>Where should the website open?</legend>
     <label><input type="radio" name="browser" value="playwright"> Playwright</label>
     <div><span id="status" class="pill" hidden></span></div>
@@ -136,9 +145,9 @@ const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'ap
 
 // Which AI the user picked on the Choose page: 'claude' or 'chat'
 let chosenAI = 'claude';
-const PAGES = ['choose', 'task', 'chat', 'message'];
+const PAGES = ['choose', 'chatstart', 'task', 'chat', 'message'];
 
-// Page switching (#welcome, #choose, #task, #chat, #message)
+// Page switching
 let es = null;
 function show() {
   const p = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'welcome';
@@ -148,11 +157,23 @@ function show() {
 addEventListener('hashchange', show);
 
 // Choose page
-$('#pickchat').addEventListener('click', () => { chosenAI = 'chat'; $('#ainame').textContent = 'AI चैट (GPT-6 Luna)'; location.hash = 'task'; });
-$('#pickclaude').addEventListener('click', () => { chosenAI = 'claude'; $('#ainame').textContent = 'Claude'; location.hash = 'task'; });
+$('#pickchat').addEventListener('click', () => { chosenAI = 'chat'; location.hash = 'chatstart'; });
+$('#pickclaude').addEventListener('click', () => { chosenAI = 'claude'; location.hash = 'task'; });
 $('#chback').addEventListener('click', () => { location.hash = ''; });
 
-// Task page
+// AI चैट start: the user writes the job; the AI asks the rest, one question at a time
+$('#cback').addEventListener('click', () => { location.hash = 'choose'; });
+$('#cgo').addEventListener('click', async () => {
+  const task = $('#cjob').value.trim(), cerr = $('#cerr');
+  cerr.textContent = '';
+  if (!task) { cerr.textContent = 'पहले बताइए क्या करवाना है।'; return; }
+  const r = await post('/api/task', { url: '', task, how: '', step_by_step: false, steps: '',
+    browser: 'playwright', ai: 'chat' });
+  if (r.ok) { if (es) { es.close(); es = null; } $('#log').innerHTML = ''; $('#cjob').value = ''; location.hash = 'chat'; }
+  else { cerr.textContent = (await r.json()).error || 'Could not start.'; }
+});
+
+// Task page (Claude)
 const st = $('#status'), go = $('#go'), err = $('#err');
 async function check() {
   const b = document.querySelector('input[name=browser]:checked');
@@ -173,7 +194,7 @@ go.addEventListener('click', async () => {
   const sbs = $('#sbs').checked, steps = $('#steps').value.trim();
   if (sbs && !steps) { err.textContent = 'Write the steps, or untick Step by step.'; return; }
   const r = await post('/api/task', { url, task, how: $('#how').value.trim(), step_by_step: sbs, steps: sbs ? steps : '',
-    browser: document.querySelector('input[name=browser]:checked').value, ai: chosenAI });
+    browser: document.querySelector('input[name=browser]:checked').value, ai: 'claude' });
   if (r.ok) { if (es) { es.close(); es = null; } $('#log').innerHTML = ''; location.hash = 'chat'; }
   else { err.textContent = (await r.json()).error || 'Could not start.'; check(); }
 });
