@@ -20,8 +20,8 @@ h1{font-size:clamp(2.2rem,7vw,4.2rem);line-height:1.05;margin:0;letter-spacing:-
 .btn.stop{background:transparent;color:var(--bad);border:1px solid var(--bad)}
 .btn.stop:disabled{border-color:var(--line);color:var(--muted)}
 
-/* Page 2: Task */
-#task,#message{max-width:640px;margin:0 auto;padding:24px 16px 48px}
+/* Page 2: Choose AI + Task */
+#choose,#task,#message{max-width:640px;margin:0 auto;padding:24px 16px 48px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;display:grid;gap:16px}
 label,legend{font-weight:600}
 fieldset{border:1px solid var(--line);border-radius:10px;padding:12px;margin:0;display:grid;gap:8px}
@@ -45,7 +45,7 @@ input[type=checkbox]{accent-color:var(--blue);width:22px;height:22px}
 .btn.alt:disabled{border-color:var(--line);color:var(--muted)}
 .ptitle{margin:0;font-size:1.3rem}
 .intro{margin:0;color:var(--muted)}
-.row{display:flex;gap:10px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
 
 /* Page 3: Chat */
 #chat{display:flex;flex-direction:column;height:100%;max-width:760px;margin:0 auto}
@@ -68,11 +68,23 @@ input[type=checkbox]{accent-color:var(--blue);width:22px;height:22px}
 <!-- Page 1: Welcome -->
 <main id="welcome">
   <h1>Welcome to AI Browser</h1>
-  <div><a class="btn" href="#task">Start</a></div>
+  <div><a class="btn" href="#choose">Start</a></div>
 </main>
 
-<!-- Page 2: Task -->
+<!-- Page 2a: Choose the AI -->
+<main id="choose" hidden><div class="card">
+  <h2 class="ptitle">किस AI से काम करवाना है?</h2>
+  <div class="row">
+    <button class="btn" type="button" id="pickchat">AI चैट (GPT-6 Luna)</button>
+    <button class="btn alt" type="button" id="pickclaude">Claude</button>
+  </div>
+  <p class="intro">Claude को आप काम और वेबसाइट बताते हैं। AI चैट भी इसी तरह काम करता है, बस दूसरा मॉडल चलता है।</p>
+  <div class="row"><button class="btn alt" id="chback" type="button">Back</button></div>
+</div></main>
+
+<!-- Page 2b: Task -->
 <main id="task" hidden><div class="card">
+  <p class="intro">AI: <b id="ainame">Claude</b></p>
   <fieldset><legend>Where should the website open?</legend>
     <label><input type="radio" name="browser" value="playwright"> Playwright</label>
     <div><span id="status" class="pill" hidden></span></div>
@@ -122,14 +134,23 @@ input[type=checkbox]{accent-color:var(--blue);width:22px;height:22px}
 const $ = s => document.querySelector(s);
 const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) });
 
-// Page switching (#welcome, #task, #chat)
+// Which AI the user picked on the Choose page: 'claude' or 'chat'
+let chosenAI = 'claude';
+const PAGES = ['choose', 'task', 'chat', 'message'];
+
+// Page switching (#welcome, #choose, #task, #chat, #message)
 let es = null;
 function show() {
-  const p = ['task', 'chat', 'message'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'welcome';
-  ['welcome', 'task', 'chat', 'message'].forEach(n => { $('#' + n).hidden = n !== p; });
+  const p = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'welcome';
+  ['welcome', ...PAGES].forEach(n => { $('#' + n).hidden = n !== p; });
   if (p === 'chat' && !es) listen();
 }
 addEventListener('hashchange', show);
+
+// Choose page
+$('#pickchat').addEventListener('click', () => { chosenAI = 'chat'; $('#ainame').textContent = 'AI चैट (GPT-6 Luna)'; location.hash = 'task'; });
+$('#pickclaude').addEventListener('click', () => { chosenAI = 'claude'; $('#ainame').textContent = 'Claude'; location.hash = 'task'; });
+$('#chback').addEventListener('click', () => { location.hash = ''; });
 
 // Task page
 const st = $('#status'), go = $('#go'), err = $('#err');
@@ -152,7 +173,7 @@ go.addEventListener('click', async () => {
   const sbs = $('#sbs').checked, steps = $('#steps').value.trim();
   if (sbs && !steps) { err.textContent = 'Write the steps, or untick Step by step.'; return; }
   const r = await post('/api/task', { url, task, how: $('#how').value.trim(), step_by_step: sbs, steps: sbs ? steps : '',
-    browser: document.querySelector('input[name=browser]:checked').value });
+    browser: document.querySelector('input[name=browser]:checked').value, ai: chosenAI });
   if (r.ok) { if (es) { es.close(); es = null; } $('#log').innerHTML = ''; location.hash = 'chat'; }
   else { err.textContent = (await r.json()).error || 'Could not start.'; check(); }
 });
@@ -197,7 +218,7 @@ $('#stop').addEventListener('click', () => post('/api/stop'));
 
 // Message page
 $('#msgbtn').addEventListener('click', () => { location.hash = 'message'; });
-$('#startbtn').addEventListener('click', () => { location.hash = 'task'; });
+$('#startbtn').addEventListener('click', () => { location.hash = 'choose'; });
 $('#mback').addEventListener('click', () => { location.hash = 'chat'; });
 $('#mnext').addEventListener('click', async () => {
   const send = $('#msend').value.trim(), notify = $('#mnotify').value.trim(), merr = $('#merr');
