@@ -1,4 +1,5 @@
-# Part 2: talks to AI (aicredits.in -> Claude Haiku 5.5) and sends the answer to the part the AI names.
+# Part 2: talks to AI (aicredits.in) and sends the answer to the part the AI names.
+# Two AIs can run a task: "claude" (Claude Haiku) and "chat" (GPT-6 Luna). Both go through aicredits.
 import asyncio
 import json
 import os
@@ -10,6 +11,9 @@ import part3_worker as part3
 
 BASE = os.getenv("AI_BASE_URL") or "https://api.aicredits.in/v1"
 MODEL = os.getenv("AI_MODEL") or "claude-haiku-5.5"
+MODEL_CHAT = os.getenv("AI_MODEL_CHAT") or "GPT-6 Luna"     # the second AI (name must match aicredits.in)
+AI_MODELS = {"claude": MODEL, "chat": MODEL_CHAT}
+_model = MODEL                                              # the model used by the task that is running now
 
 SYSTEM = """You operate a real web browser on a server to finish the user's task.
 Reply ONLY with JSON: {"to":"part3" or "part1","message":"short text","action":{...}}
@@ -72,7 +76,7 @@ async def ask(messages: list[dict]) -> str:
                 "Content-Type": "application/json",
                 "Authorization": "Bearer " + str(os.getenv("AI_API_KEY")),
             },
-            json={"model": MODEL, "messages": messages, "max_tokens": 1000},
+            json={"model": _model, "messages": messages, "max_tokens": 1000},
         )
     if r.status_code >= 400:
         raise RuntimeError(f"AI error {r.status_code}: {r.text[:200]}")
@@ -190,6 +194,8 @@ async def handle_plan(job: dict, hub, msgs: list, T: dict) -> None:
 
 
 async def run(job: dict, hub) -> None:
+    global _model
+    _model = AI_MODELS.get(job.get("ai"), MODEL)            # the user picked which AI runs this task
     T = MSG[lang_of(job)]
     steps = split_steps(job.get("steps")) if job.get("step_by_step") else []   # only when the user chose Step by step
     steps_text = "\n".join(f"{i}. {t}" for i, t in enumerate(steps, 1)) or "-"
