@@ -59,7 +59,8 @@ async def api_check(browser: str | None = None):
     return await part6.check(browser, hub.is_busy())
 
 
-# Start a task: URL + task + Step by step go to Part 1, which starts the flow (the browser is always Firefox via Playwright).
+# Start a task. Claude needs a website address. The chat AI does not: it asks the user what it needs,
+# then picks the website itself.
 @app.post("/api/task")
 async def api_task(request: Request):
     body = await get_json(request)
@@ -67,9 +68,11 @@ async def api_task(request: Request):
     task = (body.get("task") or "").strip()
     browser = body.get("browser")
     ai = "chat" if str(body.get("ai") or "") == "chat" else "claude"     # which AI runs the task
-    if not url or not task or browser != "playwright":
-        return JSONResponse({"error": "URL, task and browser are required."}, status_code=400)
-    if not url_ok(url):
+    if not task or browser != "playwright":
+        return JSONResponse({"error": "Task and browser are required."}, status_code=400)
+    if not url and ai != "chat":
+        return JSONResponse({"error": "URL is required."}, status_code=400)
+    if url and not url_ok(url):
         return JSONResponse({"error": "Enter a full web address that starts with http:// or https://"}, status_code=400)
 
     sbs = bool(body.get("step_by_step"))                      # Step by step ticked?
@@ -103,7 +106,7 @@ async def api_message(request: Request):
     return {"ok": True}
 
 
-# A reply typed in the Chat page.
+# A reply typed in the Chat page (an answer to the AI's question, or a message during the task).
 @app.post("/api/reply")
 async def api_reply(request: Request):
     body = await get_json(request)
