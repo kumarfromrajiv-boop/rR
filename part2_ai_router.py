@@ -20,6 +20,10 @@ Reply ONLY with JSON: {"to":"part3" or "part1","message":"short text","action":{
 - "to":"part3" = run the action in the browser. "message" = one short line saying what you do.
 - "to":"part1" = ask the user a question (use when stuck, or a choice/login/secret is needed). "message" = the question.
 - Every "message" is read by a human. Write it in plain, friendly language (the user's language: Hindi or English). No JSON, no element numbers, no code, no error text.
+- If the URL in the user message is "-", the user has not given a website. First ask the user (to:"part1"), one question at a time,
+  for what you need to do the job well: exactly what they want, the important details, any login or choice. Wait for each answer
+  before the next question. Ask only what is needed. When you have enough, choose the right website yourself and start with goto.
+  If something goes wrong, tell the user in plain language (to:"part1").
 - If the user message says "Step by step: ON", the user gave numbered steps: do them in order. When a step is finished, reply with "to":"part1", "step_done":N and
   "message" = what was done, then continue with the next step. Never use "step_done" when it says OFF.
 - If the user's text asks to be told when something happens (e.g. "tell me when the login is done"), put "watch":true in your replies,
@@ -30,7 +34,7 @@ Reply ONLY with JSON: {"to":"part3" or "part1","message":"short text","action":{
   of message has arrived in the chat: reply {"to":"part1","notify":true,"message":"<what arrived, in plain language>"} if yes, otherwise {"to":"part3","action":{"type":"read"}}.
 Actions: {"type":"goto","url":""} {"type":"click","id":N} {"type":"type","id":N,"text":"","enter":false}
 {"type":"press","key":"Enter"} {"type":"scroll"} {"type":"read"} {"type":"done"} {"type":"chat_setup","input_id":N,"send_id":M}
-The browser starts closed: your first action must be goto with the user's URL.
+The browser starts closed: your first action must be goto with the website address (the user's, or the one you chose).
 After each action you get DONE (what was done) and the page: numbered elements [N] and visible text. Use those numbers as id.
 If you get ERROR, try another way, or ask the user via part1.
 When the task is finished, reply with "to":"part1" and {"type":"done"}, and "message" = the final result for the user.
@@ -202,7 +206,7 @@ async def run(job: dict, hub) -> None:
     idx = 0                                             # how many of the user's steps are done
     msgs = [
         {"role": "system", "content": SYSTEM},
-        {"role": "user", "content": f"URL: {job['url']}\nTask: {job['task']}\n"
+        {"role": "user", "content": f"URL: {job['url'] or '-'}\nTask: {job['task']}\n"
                                     f"How: {job['how'] or '-'}\n{(job.get('choice') or {}).get('text', '')}\nSteps:\n{steps_text}"},
     ]
     n = 0
