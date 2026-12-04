@@ -126,6 +126,7 @@ input[type=checkbox]{accent-color:var(--blue);width:22px;height:22px}
     <input id="text" placeholder="Reply to the AI…" autocomplete="off" aria-label="Reply">
     <button class="btn" type="submit">Send</button>
     <button class="btn alt" type="button" id="msgbtn" disabled>Message</button>
+    <button class="btn" type="button" id="startbtn" disabled>Start</button>
     <button class="btn stop" type="button" id="stop" disabled>Stop</button>
   </form>
   <!-- A new task is typed right here, in the same chat page: no new page opens. Shown only when no task runs. -->
@@ -247,6 +248,7 @@ function listen() {
     if (m.role === 'state') {
       stop.disabled = !m.running;
       $('#msgbtn').disabled = !m.running;
+      $('#startbtn').disabled = !!m.running;  // task चल रहा हो तो Start बंद, वरना खुला
       $('#newjob').hidden = !!m.running;      // the new-task box shows only when no task is running
       return;
     }
@@ -261,6 +263,7 @@ $('#form').addEventListener('submit', e => {
   if (t) { post('/api/reply', { text: t }); $('#text').value = ''; }
 });
 $('#stop').addEventListener('click', () => post('/api/stop'));
+$('#startbtn').addEventListener('click', () => post('/api/start'));
 
 // Message page
 $('#msgbtn').addEventListener('click', () => { go('message'); });
