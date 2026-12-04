@@ -66,6 +66,7 @@ async def api_task(request: Request):
     url = (body.get("url") or "").strip()
     task = (body.get("task") or "").strip()
     browser = body.get("browser")
+    ai = "chat" if str(body.get("ai") or "") == "chat" else "claude"     # which AI runs the task
     if not url or not task or browser != "playwright":
         return JSONResponse({"error": "URL, task and browser are required."}, status_code=400)
     if not url_ok(url):
@@ -86,7 +87,7 @@ async def api_task(request: Request):
 
     choice = part6.selection(browser, sbs)                    # Part 6 sees what the user chose
     hub.start({"url": url, "task": task, "how": str(body.get("how") or ""), "steps": steps,
-               "step_by_step": sbs, "choice": choice, "browser": browser}, part2.run)
+               "step_by_step": sbs, "choice": choice, "browser": browser, "ai": ai}, part2.run)
     return {"ok": True}
 
 
