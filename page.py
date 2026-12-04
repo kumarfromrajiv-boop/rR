@@ -62,6 +62,8 @@ input[type=checkbox]{accent-color:var(--blue);width:22px;height:22px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;padding:12px;border-top:1px solid var(--line);background:var(--panel)}
 .bar input{flex:1 1 100%}
 .bar .btn{padding:10px 14px;flex:1}
+.newjob{display:grid;gap:8px;padding:12px;border-top:1px solid var(--line);background:var(--panel)}
+.newjob textarea{width:100%}
 </style></head>
 <body>
 
@@ -124,9 +126,14 @@ input[type=checkbox]{accent-color:var(--blue);width:22px;height:22px}
     <input id="text" placeholder="Reply to the AI…" autocomplete="off" aria-label="Reply">
     <button class="btn" type="submit">Send</button>
     <button class="btn alt" type="button" id="msgbtn" disabled>Message</button>
-    <button class="btn alt" type="button" id="startbtn" disabled>Start</button>
     <button class="btn stop" type="button" id="stop" disabled>Stop</button>
   </form>
+  <!-- A new task is typed right here, in the same chat page: no new page opens. Shown only when no task runs. -->
+  <div id="newjob" class="newjob" hidden>
+    <textarea id="njob" placeholder="नया काम लिखें…" aria-label="New task"></textarea>
+    <p id="nerr" class="err" role="alert"></p>
+    <button class="btn" type="button" id="ngo">नया काम शुरू करें</button>
+  </div>
 </main>
 
 <!-- Page 4: Message (opened from the Message button on the Chat page) -->
@@ -145,6 +152,8 @@ const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'ap
 
 // Which AI the user picked on the Choose page: 'claude' or 'chat'
 let chosenAI = 'claude';
+// The last task's website, so a new task typed in the chat can reuse it (Claude needs one)
+let lastUrl = '';
 const PAGES = ['choose', 'chatstart', 'task', 'chat', 'message'];
 
 // Page switching
@@ -169,7 +178,7 @@ $('#cgo').addEventListener('click', async () => {
   if (!task) { cerr.textContent = 'पहले बताइए क्या करवाना है।'; return; }
   const r = await post('/api/task', { url: '', task, how: '', step_by_step: false, steps: '',
     browser: 'playwright', ai: 'chat' });
-  if (r.ok) { if (es) { es.close(); es = null; } $('#log').innerHTML = ''; $('#cjob').value = ''; location.hash = 'chat'; }
+  if (r.ok) { lastUrl = ''; if (es) { es.close(); es = null; } $('#log').innerHTML = ''; $('#cjob').value = ''; location.hash = 'chat'; }
   else { cerr.textContent = (await r.json()).error || 'Could not start.'; }
 });
 
@@ -195,8 +204,22 @@ go.addEventListener('click', async () => {
   if (sbs && !steps) { err.textContent = 'Write the steps, or untick Step by step.'; return; }
   const r = await post('/api/task', { url, task, how: $('#how').value.trim(), step_by_step: sbs, steps: sbs ? steps : '',
     browser: document.querySelector('input[name=browser]:checked').value, ai: 'claude' });
-  if (r.ok) { if (es) { es.close(); es = null; } $('#log').innerHTML = ''; location.hash = 'chat'; }
+  if (r.ok) { lastUrl = url; if (es) { es.close(); es = null; } $('#log').innerHTML = ''; location.hash = 'chat'; }
   else { err.textContent = (await r.json()).error || 'Could not start.'; check(); }
+});
+
+// New task typed right in the chat: starts at once, no new page
+$('#ngo').addEventListener('click', async () => {
+  const task = $('#njob').value.trim(), nerr = $('#nerr');
+  nerr.textContent = '';
+  if (!task) { nerr.textContent = 'पहले नया काम लिखें।'; return; }
+  if (chosenAI !== 'chat' && !lastUrl) { nerr.textContent = 'Claude के लिए पहले वेबसाइट का पता दीजिए (Start → Claude)।'; return; }
+  const body = chosenAI === 'chat'
+    ? { url: '', task, how: '', step_by_step: false, steps: '', browser: 'playwright', ai: 'chat' }
+    : { url: lastUrl, task, how: '', step_by_step: false, steps: '', browser: 'playwright', ai: 'claude' };
+  const r = await post('/api/task', body);
+  if (r.ok) { $('#njob').value = ''; $('#log').innerHTML = ''; }
+  else { nerr.textContent = (await r.json()).error || 'Could not start.'; }
 });
 
 // Live status box: what the task is, what the server is doing now, and the full list on tap
@@ -222,7 +245,7 @@ function listen() {
     if (m.role === 'state') {
       stop.disabled = !m.running;
       $('#msgbtn').disabled = !m.running;
-      $('#startbtn').disabled = !!m.running;
+      $('#newjob').hidden = !!m.running;      // the new-task box shows only when no task is running
       return;
     }
     const d = document.createElement('div');
@@ -239,7 +262,6 @@ $('#stop').addEventListener('click', () => post('/api/stop'));
 
 // Message page
 $('#msgbtn').addEventListener('click', () => { location.hash = 'message'; });
-$('#startbtn').addEventListener('click', () => { location.hash = 'choose'; });
 $('#mback').addEventListener('click', () => { location.hash = 'chat'; });
 $('#mnext').addEventListener('click', async () => {
   const send = $('#msend').value.trim(), notify = $('#mnotify').value.trim(), merr = $('#merr');
