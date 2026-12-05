@@ -1,5 +1,5 @@
 # Part 2: talks to AI (aicredits.in) and sends the answer to the part the AI names.
-# Two AIs can run a task: "claude" (Claude Haiku) and "chat" (GPT-6 Luna). Both go through aicredits.
+# Two AIs can run a task: "claude" (Claude Haiku) and "chat" (GPT 5.5 Sol). Both go through aicredits.
 import asyncio
 import json
 import os
@@ -10,10 +10,10 @@ import httpx
 import part3_worker as part3
 
 BASE = os.getenv("AI_BASE_URL") or "https://api.aicredits.in/v1"
-MODEL = os.getenv("AI_MODEL") or "claude-haiku-5.5"
-MODEL_CHAT = os.getenv("AI_MODEL_CHAT") or "GPT-6 Luna"     # the second AI (name must match aicredits.in)
+MODEL = os.getenv("AI_MODEL") or "claude-haiku-5.5"                  # Claude (the first way)
+MODEL_CHAT = os.getenv("AI_MODEL_CHAT") or "openai/gpt-5.5-sol"      # AI चैट (the second way): GPT 5.5 Sol
 AI_MODELS = {"claude": MODEL, "chat": MODEL_CHAT}
-_model = MODEL                                              # the model used by the task that is running now
+_model = MODEL                                                       # the model used by the task that is running now
 
 SYSTEM = """You operate a real web browser on a server to finish the user's task.
 Reply ONLY with JSON: {"to":"part3" or "part1","message":"short text","action":{...}}
