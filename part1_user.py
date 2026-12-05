@@ -1,8 +1,7 @@
-# Part 1: talks to the user. Takes the task, shows steps, asks the user's questions, handles Stop.
+# Part 1: talks to the user. Takes the task, shows steps, asks the user's questions.
 import asyncio
 import json
 import re
-import sys
 from types import SimpleNamespace
 
 from fastapi import Request
@@ -14,7 +13,6 @@ clients: set[asyncio.Queue] = set()
 history: list[dict] = []
 job = None
 waiter: asyncio.Future | None = None
-_task = None
 
 
 def _send(q: asyncio.Queue, m: dict) -> None:
@@ -73,21 +71,19 @@ def attach(request: Request) -> StreamingResponse:
 
 
 def start(info: dict, run) -> None:
-    global job, _task
+    global job
     history.clear()
     job = {**info, "stopped": False, "pending": [], "br": None}
     status.start(info["task"], info["url"])
     emit("user", f"{info['task']}\n{info['url']}")
     state()
-    _task = asyncio.create_task(_run(job, run))
+    asyncio.create_task(_run(job, run))
 
 
 async def _run(j: dict, run) -> None:
     global job, waiter
     try:
         await run(j, SimpleNamespace(say=say, step=step, ask=ask))
-    except asyncio.CancelledError:
-        raise                                                  # Stop pressed: the task was cancelled on purpose
     except Exception as e:
         print(f"[part1] task failed: {e}", flush=True)           # technical reason: server log only
         hi = bool(re.search(r"[\u0900-\u097F]", str(j.get("task", ""))))
@@ -108,7 +104,7 @@ def reply(text: str) -> None:
         return
     emit("user", text)
     if job is None:
-        emit("ai", "अभी कोई काम नहीं चल रहा। नया काम शुरू करने के लिए Start दबाइए।")
+        emit("ai", "अभी कोई काम नहीं चल रहा। नया काम शुरू करने के लिए नीचे लिखिए।")
         return
     if waiter is not None and not waiter.done():
         w, waiter = waiter, None
@@ -117,18 +113,6 @@ def reply(text: str) -> None:
     else:
         job["pending"].append(text)
         emit("step", "आपका संदेश नोट कर लिया है, अगले कदम में उसका ध्यान रखा जाएगा।")
-
-
-def stop() -> None:
-    global waiter
-    if not job:
-        return
-    job["stopped"] = True
-    if waiter is not None and not waiter.done():
-        w, waiter = waiter, None
-        w.set_result(None)
-    if _task is not None and not _task.done():
-        _task.cancel()                                         # really stop the work, even if it is stuck in the browser
 
 
 def say(t) -> None:
@@ -140,7 +124,7 @@ def step(t) -> None:
 
 
 async def ask(q):
-    """The AI wants to ask the user something; returns the answer (None if Stop was pressed)."""
+    """The AI wants to ask the user something; the user's answer comes back."""
     global waiter
     emit("ai", str(q))
     waiter = asyncio.get_running_loop().create_future()
