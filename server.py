@@ -14,6 +14,7 @@ load_dotenv()
 import part1_user as hub
 import part2_ai_router as part2
 import part6_checker as part6
+import part8_files as part8
 from page import HTML
 
 app = FastAPI()
@@ -47,7 +48,7 @@ async def get_json(request: Request) -> dict:
     return body if isinstance(body, dict) else {}
 
 
-# The website (3 pages + the Message page) lives in page.py.
+# The website (the pages) lives in page.py.
 @app.get("/", response_class=HTMLResponse)
 async def home():
     return HTML
@@ -59,15 +60,14 @@ async def api_check(browser: str | None = None):
     return await part6.check(browser, hub.is_busy())
 
 
-# Start a task. Claude needs a website address. The chat AI does not: it asks the user what it needs,
-# then picks the website itself.
+# Start a task. Claude needs a website address. The chat AI does not: it asks the user what it needs.
 @app.post("/api/task")
 async def api_task(request: Request):
     body = await get_json(request)
     url = (body.get("url") or "").strip()
     task = (body.get("task") or "").strip()
     browser = body.get("browser")
-    ai = "chat" if str(body.get("ai") or "") == "chat" else "claude"     # which AI runs the task
+    ai = "chat" if str(body.get("ai") or hub.default_ai) == "chat" else "claude"
     if not task or browser != "playwright":
         return JSONResponse({"error": "Task and browser are required."}, status_code=400)
     if not url and ai != "chat":
@@ -75,7 +75,7 @@ async def api_task(request: Request):
     if url and not url_ok(url):
         return JSONResponse({"error": "Enter a full web address that starts with http:// or https://"}, status_code=400)
 
-    sbs = bool(body.get("step_by_step"))                      # Step by step ticked?
+    sbs = bool(body.get("step_by_step"))
     steps = (body.get("steps") or "").strip() if sbs else ""
     if sbs and not steps:
         return JSONResponse({"error": "Write the steps, or turn off Step by step."}, status_code=400)
@@ -88,17 +88,37 @@ async def api_task(request: Request):
     if hub.is_busy():   # re-check: another request may have started while we were checking
         return JSONResponse({"error": "Server is Busy with another task."}, status_code=409)
 
-    choice = part6.selection(browser, sbs)                    # Part 6 sees what the user chose
+    choice = part6.selection(browser, sbs)
     hub.start({"url": url, "task": task, "how": str(body.get("how") or ""), "steps": steps,
                "step_by_step": sbs, "choice": choice, "browser": browser, "ai": ai}, part2.run)
     return {"ok": True}
+
+
+# The AI picked in the chat (GPT or Claude). It can be changed at any time.
+@app.post("/api/model")
+async def api_model(request: Request):
+    body = await get_json(request)
+    ai = "chat" if str(body.get("ai") or "") == "chat" else "claude"
+    hub.set_ai(ai)
+    return {"ok": True, "ai": ai}
+
+
+# A file the user picked with the + button. The page sends it as base64; it waits for the next message.
+@app.post("/api/upload")
+async def api_upload(request: Request):
+    body = await get_json(request)
+    try:
+        f = part8.add(body.get("name"), body.get("mime"), body.get("data"))
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    return {"ok": True, **f}
 
 
 # The Message page: messages to send (one per line) + what kind of message the user waits for.
 @app.post("/api/message")
 async def api_message(request: Request):
     body = await get_json(request)
-    plan = part6.message_plan(body.get("send"), body.get("notify"))   # Part 6 looks: is there anything to do?
+    plan = part6.message_plan(body.get("send"), body.get("notify"))
     if not plan["has_plan"]:
         return JSONResponse({"error": "Write the messages to send, or what you want to be told about."}, status_code=400)
     if not hub.set_plan(plan):
@@ -106,11 +126,11 @@ async def api_message(request: Request):
     return {"ok": True}
 
 
-# A reply typed in the Chat page (an answer to the AI's question, or a message during the task).
+# A reply typed in the Chat page, with the files sent with it (their ids from /api/upload).
 @app.post("/api/reply")
 async def api_reply(request: Request):
     body = await get_json(request)
-    hub.reply(str(body.get("text", "")))
+    hub.reply(str(body.get("text", "")), body.get("files") or [])
     return {"ok": True}
 
 
@@ -118,7 +138,7 @@ async def api_reply(request: Request):
 @app.get("/api/events")
 async def api_events(request: Request):
     res = hub.attach(request)
-    if isinstance(res, StreamingResponse):        # your Part 1 already wraps it
+    if isinstance(res, StreamingResponse):
         return res
     return StreamingResponse(res, media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
