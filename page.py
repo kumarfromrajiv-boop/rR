@@ -55,6 +55,7 @@ textarea{min-height:76px;resize:vertical}
 .askopt{display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
 .askopt:has(input:checked){border-color:var(--blue);background:var(--field)}
 .askopt input{accent-color:var(--blue);width:18px;height:18px;flex:none}
+.askopt small{display:block;color:var(--muted)}
 .askother{width:100%;min-height:70px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink);font:inherit;resize:vertical}
 .askbtns{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
 
@@ -70,10 +71,15 @@ textarea{min-height:76px;resize:vertical}
 .round:disabled{opacity:.4;cursor:not-allowed}
 #attach{font-size:.9rem;color:var(--muted);padding:0 4px}
 
-/* The + menu: file, photo, camera */
-.plusmenu{position:absolute;left:12px;bottom:calc(100% + 8px);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px;display:grid;gap:4px;min-width:200px;box-shadow:0 8px 24px rgba(0,0,0,.45);z-index:5}
-.plusmenu button{background:transparent;border:0;color:var(--ink);text-align:left;padding:10px 12px;border-radius:10px;font:500 1rem system-ui,sans-serif;cursor:pointer;display:flex;gap:10px;align-items:center}
-.plusmenu button:hover{background:var(--field)}
+/* The + sheet: slides up from the bottom, like "Add to chat" */
+.sheetbg{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20}
+.sheet{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);border-radius:22px 22px 0 0;padding:14px 16px 22px;z-index:21;box-shadow:0 -8px 30px rgba(0,0,0,.5)}
+.sheethead{display:flex;justify-content:space-between;align-items:center;margin:0 0 14px;font-weight:600;font-size:1.05rem}
+.sheetx{background:transparent;border:0;color:var(--ink);font-size:1.4rem;cursor:pointer;padding:4px 8px;border-radius:8px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tile{background:var(--field);border:1px solid var(--line);border-radius:18px;padding:16px 8px 14px;display:grid;justify-items:center;gap:10px;cursor:pointer;color:var(--ink);font:500 .95rem system-ui,sans-serif}
+.tile:active{filter:brightness(1.2)}
+.tile .ic{width:56px;height:56px;border-radius:50%;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:1.6rem}
 
 .newjob{display:grid;gap:8px;padding:12px;border-top:1px solid var(--line);background:var(--panel)}
 .newjob textarea{width:100%}
@@ -118,6 +124,17 @@ textarea{min-height:76px;resize:vertical}
   <button id="go" class="btn" disabled>Run task</button>
 </div></main>
 
+<!-- The + sheet: Camera, Photos, Files (tap one; the sheet closes) -->
+<div id="sheetbg" class="sheetbg" hidden></div>
+<div id="sheet" class="sheet" hidden role="dialog" aria-label="Add to chat">
+  <div class="sheethead"><span>Add to chat</span><button class="sheetx" id="sheetx" type="button" aria-label="Close">✕</button></div>
+  <div class="tiles">
+    <button class="tile" type="button" id="tcam"><span class="ic">📷</span><span>कैमरा</span></button>
+    <button class="tile" type="button" id="tphoto"><span class="ic">🖼️</span><span>फ़ोटो</span></button>
+    <button class="tile" type="button" id="tfile"><span class="ic">📁</span><span>फ़ाइल</span></button>
+  </div>
+</div>
+
 <!-- Page 3: Chat -->
 <main id="chat" hidden>
   <div id="live" class="live" hidden>
@@ -150,11 +167,6 @@ textarea{min-height:76px;resize:vertical}
   </div>
 
   <form class="composer" id="form">
-    <div id="plusmenu" class="plusmenu" hidden>
-      <button type="button" id="optfile">📁 फ़ाइल</button>
-      <button type="button" id="optphoto">🖼️ फ़ोटो</button>
-      <button type="button" id="optcam">📷 कैमरा</button>
-    </div>
     <div id="attach"></div>
     <textarea id="text" rows="1" placeholder="Reply to the AI…" autocomplete="off" aria-label="Reply"></textarea>
     <div class="tools">
@@ -342,11 +354,15 @@ function listen() {
 }
 
 // ---- Files and voice ----
-$('#plus').addEventListener('click', e => { e.stopPropagation(); $('#plusmenu').hidden = !$('#plusmenu').hidden; });
-document.addEventListener('click', e => { if (!$('#plusmenu').contains(e.target) && e.target !== $('#plus')) $('#plusmenu').hidden = true; });
-$('#optfile').addEventListener('click', () => { $('#plusmenu').hidden = true; $('#fileAny').click(); });
-$('#optphoto').addEventListener('click', () => { $('#plusmenu').hidden = true; $('#filePhoto').click(); });
-$('#optcam').addEventListener('click', () => { $('#plusmenu').hidden = true; $('#fileCam').click(); });
+// The + opens the sheet; a tile opens its picker and the sheet closes
+function openSheet() { $('#sheet').hidden = false; $('#sheetbg').hidden = false; }
+function closeSheet() { $('#sheet').hidden = true; $('#sheetbg').hidden = true; }
+$('#plus').addEventListener('click', openSheet);
+$('#sheetbg').addEventListener('click', closeSheet);
+$('#sheetx').addEventListener('click', closeSheet);
+$('#tcam').addEventListener('click', () => { closeSheet(); $('#fileCam').click(); });
+$('#tphoto').addEventListener('click', () => { closeSheet(); $('#filePhoto').click(); });
+$('#tfile').addEventListener('click', () => { closeSheet(); $('#fileAny').click(); });
 
 async function takeFiles(input) {
   for (const f of input.files) {
