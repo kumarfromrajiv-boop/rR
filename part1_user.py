@@ -144,8 +144,8 @@ def step(t) -> None:
 
 
 async def ask(q, questions=None):
-    """The AI asks the user. 'questions' is an optional list of {q, options}: they show in one big box
-    (one question after another, last one submits). Returns the user's answer text."""
+    """The AI asks the user. The question box appears ONLY when the AI sent 'questions'
+    (a private detail such as a login, a password, an API key). Any other question goes to the chat only."""
     global waiter, pending_ask
     emit("ai", str(q))
     qs = []
@@ -153,7 +153,7 @@ async def ask(q, questions=None):
         if isinstance(x, dict) and str(x.get("q", "")).strip():
             opts = [str(o).strip() for o in (x.get("options") or []) if str(o).strip()][:6]
             qs.append({"q": str(x["q"]).strip(), "options": opts})
-    pending_ask = {"message": str(q), "questions": qs}
+    pending_ask = {"message": str(q), "questions": qs} if qs else None
     waiter = asyncio.get_running_loop().create_future()
     state()
     try:
