@@ -122,12 +122,12 @@ textarea{min-height:76px;resize:vertical}
     <div id="attach"></div>
     <textarea id="text" rows="1" placeholder="Reply to the AI…" autocomplete="off" aria-label="Reply"></textarea>
     <div class="tools">
-      <button class="round" type="button" id="plus" title="फ़ोटो, वीडियो या फ़ाइल भेजें" aria-label="Add file">+</button>
+      <button class="round" type="button" id="plus" title="फ़ोटो भेजें" aria-label="Add photo">+</button>
       <select id="aichat" aria-label="AI"><option value="chat">AI चैट (GPT 5.6 Sol)</option><option value="claude">Claude (Haiku 5.5)</option></select>
       <button class="round mic" type="button" id="mic" title="बोलकर लिखें" aria-label="Speak">🎤</button>
       <button class="round send" type="submit" id="send" title="भेजें" aria-label="Send">↑</button>
     </div>
-    <input id="file" type="file" multiple accept="image/*,video/*,text/*,.pdf,.doc,.docx" hidden>
+    <input id="file" type="file" multiple accept="image/*" hidden>
   </form>
 </main>
 
@@ -137,7 +137,7 @@ const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'ap
 
 let chosenAI = 'chat';          // the AI for the next task and for the chat (GPT by default)
 let lastUrl = '';               // the website of the last Claude task
-let attached = [];              // files waiting to go with the next message: [{id, name}]
+let attached = [];              // photos waiting to go with the next message: [{id, name}]
 const PAGES = ['chatstart', 'task', 'chat'];
 
 let es = null;
@@ -193,7 +193,7 @@ $('#aichat').addEventListener('change', async () => {
   await post('/api/model', { ai: chosenAI });
 });
 
-// Files: the + button opens the picker; each file waits for the next message
+// Photos: the + button opens the gallery; each photo waits for the next message
 $('#plus').addEventListener('click', () => $('#file').click());
 $('#file').addEventListener('change', async () => {
   for (const f of $('#file').files) {
@@ -278,7 +278,7 @@ function listen() {
   };
 }
 
-// Send: the text and the files go together
+// Send: the text and the photos go together
 $('#form').addEventListener('submit', async e => {
   e.preventDefault();
   const t = $('#text').value.trim();
