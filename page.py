@@ -15,16 +15,14 @@ h1{font-size:clamp(2.2rem,7vw,4.2rem);line-height:1.05;margin:0;letter-spacing:-
 .btn:hover{filter:brightness(1.12)}
 .btn:disabled{opacity:.4;cursor:not-allowed}
 .btn.alt{background:transparent;color:var(--blue2);border:1px solid var(--blue)}
-.btn.alt:disabled{border-color:var(--line);color:var(--muted)}
-.btn.round{border-radius:50%;width:44px;height:44px;padding:0;font-size:1.4rem;line-height:1}
-#chatstart,#task,#message{max-width:640px;margin:0 auto;padding:24px 16px 48px}
+#chatstart,#task{max-width:640px;margin:0 auto;padding:24px 16px 48px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;display:grid;gap:16px}
 label,legend{font-weight:600}
 fieldset{border:1px solid var(--line);border-radius:10px;padding:12px;margin:0;display:grid;gap:8px}
 fieldset label{font-weight:400;display:flex;gap:10px;align-items:center;padding:6px 0}
 input[type=radio]{accent-color:var(--blue);width:20px;height:20px}
 input[type=checkbox]{accent-color:var(--blue);width:22px;height:22px}
-input[type=url],textarea,input.txt,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font:inherit}
+input[type=url],textarea,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font:inherit}
 textarea{min-height:76px;resize:vertical}
 ::placeholder{color:var(--muted);opacity:1}
 .hint{color:var(--muted);font-weight:400;font-size:.9rem}
@@ -49,11 +47,20 @@ textarea{min-height:76px;resize:vertical}
 .msg.user{align-self:flex-start;background:var(--userbg);border:1px solid var(--line);border-bottom-left-radius:4px}
 .msg.ai{align-self:flex-end;background:var(--blue);color:#fff;border-bottom-right-radius:4px}
 .msg.step{align-self:flex-end;border:1px dashed var(--line);color:var(--muted);font-size:.9rem;padding:6px 12px}
-.bar{display:grid;gap:8px;padding:12px;border-top:1px solid var(--line);background:var(--panel)}
-.bar form{display:flex;gap:8px}
-.bar form input{flex:1}
+
+/* The composer: one rounded box, like the chat box in Claude */
+.composer{margin:8px 12px 12px;border:1px solid var(--line);border-radius:20px;background:var(--panel);padding:10px 12px 8px;display:grid;gap:6px}
+.composer textarea{border:0;background:transparent;padding:6px 4px;min-height:40px;max-height:160px;resize:none;width:100%}
+.composer textarea:focus{outline:none}
+.tools{display:flex;align-items:center;gap:8px}
+.tools select{width:auto;min-width:0;flex:1;border-radius:999px;padding:6px 12px;font-size:.92rem}
+.round{width:40px;height:40px;border-radius:50%;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:1.3rem;line-height:1;border:1px solid var(--line);background:var(--field);color:var(--ink);cursor:pointer;flex:none}
+.round.send{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
+.round.mic.on{border-color:var(--bad);color:var(--bad)}
+.round:disabled{opacity:.4;cursor:not-allowed}
+#attach{font-size:.9rem;color:var(--muted);padding:0 4px}
 .newjob{display:grid;gap:8px;padding:12px;border-top:1px solid var(--line);background:var(--panel)}
-.sel{width:auto;min-width:200px;flex:1}
+.newjob textarea{width:100%}
 </style></head>
 <body>
 
@@ -63,11 +70,11 @@ textarea{min-height:76px;resize:vertical}
   <div><a class="btn" href="#chatstart">Start</a></div>
 </main>
 
-<!-- Page 2a: AI चैट start: pick the AI (GPT is the default), write the job -->
+<!-- Page 2a: AI चैट start: pick the AI, write the job -->
 <main id="chatstart" hidden><div class="card">
   <h2 class="ptitle">AI चैट</h2>
   <div><label for="aistart">किस AI से काम करवाना है?</label>
-    <select id="aistart" class="sel"><option value="chat">AI चैट (GPT 5.6 Sol)</option><option value="claude">Claude (Haiku 5.5)</option></select></div>
+    <select id="aistart"><option value="chat">AI चैट (GPT 5.6 Sol)</option><option value="claude">Claude (Haiku 5.5)</option></select></div>
   <p class="intro">बताइए क्या करवाना है। AI ज़रूरी सवाल एक-एक करके पूछेगा, आप जवाब देते जाइए।</p>
   <div><label for="cjob">आप क्या करवाना चाहते हैं?</label><textarea id="cjob"></textarea></div>
   <p id="cerr" class="err" role="alert"></p>
@@ -103,36 +110,26 @@ textarea{min-height:76px;resize:vertical}
     <details><summary>पूरा ब्यौरा</summary><ol id="lsteps"></ol></details>
   </div>
   <div id="log" aria-live="polite"></div>
-  <div class="bar">
-    <div class="row">
-      <button class="btn alt round" type="button" id="plus" title="फ़ोटो, वीडियो या फ़ाइल भेजें">+</button>
-      <select id="aichat" class="sel" aria-label="AI"><option value="chat">AI चैट (GPT 5.6 Sol)</option><option value="claude">Claude (Haiku 5.5)</option></select>
-      <button class="btn alt" type="button" id="msgbtn" disabled>Message</button>
-    </div>
-    <div id="attach" class="hint"></div>
-    <form id="form">
-      <input id="text" class="txt" placeholder="Reply to the AI…" autocomplete="off" aria-label="Reply">
-      <button class="btn" type="submit">Send</button>
-    </form>
-    <input id="file" type="file" multiple accept="image/*,video/*,text/*,.pdf,.doc,.docx" hidden>
-  </div>
-  <!-- A new task is typed right here, in the same chat page. Shown only when no task is running. -->
+
+  <!-- A new task is typed right here. Shown only when no task is running. -->
   <div id="newjob" class="newjob" hidden>
     <textarea id="njob" placeholder="नया काम लिखें…" aria-label="New task"></textarea>
     <p id="nerr" class="err" role="alert"></p>
     <button class="btn" type="button" id="ngo">नया काम शुरू करें</button>
   </div>
-</main>
 
-<!-- Page 4: Message -->
-<main id="message" hidden><div class="card">
-  <h2 class="ptitle">Messages</h2>
-  <p class="intro">Write the messages you want sent in the chat, one per line. They are sent one by one, in this order.</p>
-  <div><label for="msend">Messages to send <span class="hint">(one per line)</span></label><textarea id="msend"></textarea></div>
-  <div><label for="mnotify">Tell me when this kind of message comes <span class="hint">(optional)</span></label><textarea id="mnotify" placeholder="e.g. when he replies with a price"></textarea></div>
-  <p id="merr" class="err" role="alert"></p>
-  <div class="row"><button class="btn alt" id="mback" type="button">Back</button><button class="btn" id="mnext" type="button">Next</button></div>
-</div></main>
+  <form class="composer" id="form">
+    <div id="attach"></div>
+    <textarea id="text" rows="1" placeholder="Reply to the AI…" autocomplete="off" aria-label="Reply"></textarea>
+    <div class="tools">
+      <button class="round" type="button" id="plus" title="फ़ोटो, वीडियो या फ़ाइल भेजें" aria-label="Add file">+</button>
+      <select id="aichat" aria-label="AI"><option value="chat">AI चैट (GPT 5.6 Sol)</option><option value="claude">Claude (Haiku 5.5)</option></select>
+      <button class="round mic" type="button" id="mic" title="बोलकर लिखें" aria-label="Speak">🎤</button>
+      <button class="round send" type="submit" id="send" title="भेजें" aria-label="Send">↑</button>
+    </div>
+    <input id="file" type="file" multiple accept="image/*,video/*,text/*,.pdf,.doc,.docx" hidden>
+  </form>
+</main>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -141,7 +138,7 @@ const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'ap
 let chosenAI = 'chat';          // the AI for the next task and for the chat (GPT by default)
 let lastUrl = '';               // the website of the last Claude task
 let attached = [];              // files waiting to go with the next message: [{id, name}]
-const PAGES = ['chatstart', 'task', 'chat', 'message'];
+const PAGES = ['chatstart', 'task', 'chat'];
 
 let es = null;
 function show() {
@@ -158,7 +155,7 @@ $('#cgo').addEventListener('click', async () => {
   cerr.textContent = '';
   if (!task) { cerr.textContent = 'पहले बताइए क्या करवाना है।'; return; }
   chosenAI = $('#aistart').value;
-  if (chosenAI === 'claude') { $('#job').value = task; location.hash = 'task'; return; }   // Claude needs the website address
+  if (chosenAI === 'claude') { $('#job').value = task; location.hash = 'task'; return; }
   const r = await post('/api/task', { url: '', task, how: '', step_by_step: false, steps: '', browser: 'playwright', ai: 'chat' });
   if (r.ok) { lastUrl = ''; resetLog(); $('#cjob').value = ''; $('#aichat').value = 'chat'; location.hash = 'chat'; }
   else { cerr.textContent = (await r.json()).error || 'Could not start.'; }
@@ -196,7 +193,7 @@ $('#aichat').addEventListener('change', async () => {
   await post('/api/model', { ai: chosenAI });
 });
 
-// Files: the + button opens the picker; each file is uploaded and waits for the next message
+// Files: the + button opens the picker; each file waits for the next message
 $('#plus').addEventListener('click', () => $('#file').click());
 $('#file').addEventListener('change', async () => {
   for (const f of $('#file').files) {
@@ -212,6 +209,29 @@ $('#file').addEventListener('change', async () => {
 });
 function showAttached() {
   $('#attach').textContent = attached.length ? '📎 ' + attached.map(a => a.name).join(', ') : '';
+}
+
+// Voice: speak in Hindi or English, the words go into the box (browsers that support it)
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!SR) { $('#mic').hidden = true; }
+else {
+  const rec = new SR();
+  rec.lang = 'hi-IN';
+  rec.interimResults = false;
+  rec.continuous = false;
+  let listening = false;
+  rec.onresult = e => {
+    const said = Array.from(e.results).map(r => r[0].transcript).join(' ').trim();
+    const t = $('#text');
+    t.value = (t.value ? t.value + ' ' : '') + said;
+  };
+  rec.onend = () => { listening = false; $('#mic').classList.remove('on'); };
+  rec.onerror = () => { listening = false; $('#mic').classList.remove('on'); };
+  $('#mic').addEventListener('click', () => {
+    if (listening) { rec.stop(); return; }
+    listening = true; $('#mic').classList.add('on');
+    rec.start();
+  });
 }
 
 // New task typed right in the chat
@@ -249,7 +269,6 @@ function listen() {
     const m = JSON.parse(e.data);
     if (m.role === 'status') { renderLive(m); return; }
     if (m.role === 'state') {
-      $('#msgbtn').disabled = !m.running;
       $('#newjob').hidden = !!m.running;
       return;
     }
@@ -269,16 +288,9 @@ $('#form').addEventListener('submit', async e => {
   $('#text').value = '';
   await post('/api/reply', { text: t, files: ids });
 });
-
-$('#msgbtn').addEventListener('click', () => { location.hash = 'message'; });
-$('#mback').addEventListener('click', () => { location.hash = 'chat'; });
-$('#mnext').addEventListener('click', async () => {
-  const send = $('#msend').value.trim(), notify = $('#mnotify').value.trim(), merr = $('#merr');
-  merr.textContent = '';
-  if (!send && !notify) { merr.textContent = 'Write the messages to send, or what you want to be told about.'; return; }
-  const r = await post('/api/message', { send, notify });
-  if (r.ok) { $('#msend').value = ''; $('#mnotify').value = ''; location.hash = 'chat'; }
-  else { merr.textContent = (await r.json()).error || 'Could not save.'; }
+// Enter sends, Shift+Enter makes a new line
+$('#text').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#form').requestSubmit(); }
 });
 
 show();
