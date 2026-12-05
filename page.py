@@ -9,20 +9,28 @@ html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 [hidden]{display:none!important}
 a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--blue2);outline-offset:2px}
-#welcome{min-height:100%;display:grid;place-content:center;text-align:center;gap:32px;padding:24px;border-top:4px solid var(--blue)}
-h1{font-size:clamp(2.2rem,7vw,4.2rem);line-height:1.05;margin:0;letter-spacing:-.02em}
+
+/* Page 1: Welcome: logo and title at the top, Create account at the bottom */
+#welcome{min-height:100%;display:flex;flex-direction:column;justify-content:space-between;align-items:center;text-align:center;gap:24px;padding:48px 24px 32px;border-top:4px solid var(--blue)}
+.wtop{display:grid;justify-items:center;gap:22px;margin-top:6vh}
+.logo{width:120px;height:120px}
+.logo svg{width:100%;height:100%;display:block}
+h1{font-size:clamp(2rem,6vw,3.6rem);line-height:1.08;margin:0;letter-spacing:-.02em}
+.wbottom{width:100%;max-width:420px}
+.btn.wide{display:block;width:100%;text-align:center;padding:16px 24px;font-size:1.05rem}
+
 .btn{display:inline-block;background:var(--blue);color:#fff;border:0;border-radius:10px;padding:12px 24px;font:600 1rem system-ui,sans-serif;cursor:pointer;text-decoration:none}
 .btn:hover{filter:brightness(1.12)}
 .btn:disabled{opacity:.4;cursor:not-allowed}
 .btn.alt{background:transparent;color:var(--blue2);border:1px solid var(--blue)}
-#chatstart,#task{max-width:640px;margin:0 auto;padding:24px 16px 48px}
+#chatstart,#task,#phone,#notify,#otp{max-width:640px;margin:0 auto;padding:24px 16px 48px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;display:grid;gap:16px}
 label,legend{font-weight:600}
 fieldset{border:1px solid var(--line);border-radius:10px;padding:12px;margin:0;display:grid;gap:8px}
 fieldset label{font-weight:400;display:flex;gap:10px;align-items:center;padding:6px 0}
 input[type=radio]{accent-color:var(--blue);width:20px;height:20px}
 input[type=checkbox]{accent-color:var(--blue);width:22px;height:22px}
-input[type=url],textarea,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font:inherit}
+input[type=url],input[type=tel],input[type=text],textarea,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font:inherit}
 textarea{min-height:76px;resize:vertical}
 ::placeholder{color:var(--muted);opacity:1}
 .hint{color:var(--muted);font-weight:400;font-size:.9rem}
@@ -55,7 +63,6 @@ textarea{min-height:76px;resize:vertical}
 .askopt{display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
 .askopt:has(input:checked){border-color:var(--blue);background:var(--field)}
 .askopt input{accent-color:var(--blue);width:18px;height:18px;flex:none}
-.askopt small{display:block;color:var(--muted)}
 .askother{width:100%;min-height:70px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink);font:inherit;resize:vertical}
 .askbtns{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
 
@@ -86,13 +93,53 @@ textarea{min-height:76px;resize:vertical}
 </style></head>
 <body>
 
-<!-- Page 1: Welcome -->
+<!-- Page 1: Welcome. Logo and title at the top, Create account at the bottom -->
 <main id="welcome">
-  <h1>Welcome to AI Browser</h1>
-  <div><a class="btn" href="#chatstart">Start</a></div>
+  <div class="wtop">
+    <div class="logo" aria-label="AI Browser logo">
+      <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="60" cy="60" r="56" fill="#0a1220" stroke="#2563eb" stroke-width="4"/>
+        <circle cx="60" cy="60" r="36" fill="none" stroke="#6aa5ff" stroke-width="3"/>
+        <circle cx="60" cy="24" r="6" fill="#6aa5ff"/>
+        <text x="60" y="72" text-anchor="middle" font-size="30" font-weight="700" fill="#e8f0ff" font-family="system-ui,sans-serif">AI</text>
+      </svg>
+    </div>
+    <h1>Welcome to AI Browser</h1>
+  </div>
+  <div class="wbottom"><a class="btn wide" href="#phone">Create account</a></div>
 </main>
 
-<!-- Page 2a: AI चैट start: pick the AI, write the job -->
+<!-- Page 2a: Mobile number (for the account). Skip = use the app without an account -->
+<main id="phone" hidden><div class="card">
+  <h2 class="ptitle">अपना मोबाइल नंबर दीजिए</h2>
+  <p class="intro">इसी नंबर पर OTP आएगा। अकाउंट न बनाना हो तो Skip दबाइए।</p>
+  <div><label for="mobile">मोबाइल नंबर</label><input id="mobile" type="tel" inputmode="tel" placeholder="+91 98765 43210" autocomplete="tel"></div>
+  <p id="perr" class="err" role="alert"></p>
+  <div class="row"><button class="btn alt" id="pskip" type="button">Skip</button><button class="btn" id="pnext" type="button">Next</button></div>
+</div></main>
+
+<!-- Page 2b: Notifications (Allow or Not now) -->
+<main id="notify" hidden><div class="card">
+  <h2 class="ptitle">नोटिफिकेशन की अनुमति दें</h2>
+  <p class="intro">ताकि काम पूरा होने या किसी सवाल पर आपको खबर मिल सके।</p>
+  <div class="row"><button class="btn alt" id="nnot" type="button">Not now</button><button class="btn" id="nallow" type="button">Allow</button></div>
+</div></main>
+
+<!-- Page 2c: OTP. Get OTP shows a box below for the code -->
+<main id="otp" hidden><div class="card">
+  <h2 class="ptitle">OTP भेजें</h2>
+  <p class="intro">नंबर: <b id="onum"></b></p>
+  <div class="row"><button class="btn" id="getotp" type="button">Get OTP</button></div>
+  <div id="otpbox" class="card" style="padding:14px" hidden>
+    <label for="otpin">OTP दर्ज करें</label>
+    <input id="otpin" type="text" inputmode="numeric" maxlength="6" placeholder="6 अंकों का OTP" autocomplete="one-time-code">
+    <div class="row"><button class="btn" id="otpgo" type="button">Verify</button></div>
+  </div>
+  <p id="oerr" class="err" role="alert"></p>
+  <div class="row"><button class="btn alt" id="oskip" type="button">Skip</button></div>
+</div></main>
+
+<!-- Page 3a: AI चैट start: pick the AI, write the job -->
 <main id="chatstart" hidden><div class="card">
   <h2 class="ptitle">AI चैट</h2>
   <div><label for="aistart">किस AI से काम करवाना है?</label>
@@ -103,7 +150,7 @@ textarea{min-height:76px;resize:vertical}
   <div class="row"><button class="btn alt" id="cback" type="button">Back</button><button class="btn" id="cgo" type="button">शुरू करें</button></div>
 </div></main>
 
-<!-- Page 2b: Task (Claude: the website address is needed) -->
+<!-- Page 3b: Task (Claude: the website address is needed) -->
 <main id="task" hidden><div class="card">
   <p class="intro">AI: <b>Claude</b></p>
   <fieldset><legend>Where should the website open?</legend>
@@ -135,7 +182,7 @@ textarea{min-height:76px;resize:vertical}
   </div>
 </div>
 
-<!-- Page 3: Chat -->
+<!-- Page 4: Chat -->
 <main id="chat" hidden>
   <div id="live" class="live" hidden>
     <div><b>काम:</b> <span id="ltask"></span></div>
@@ -188,15 +235,53 @@ const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'ap
 let chosenAI = 'chat';
 let lastUrl = '';
 let attached = [];
-const PAGES = ['chatstart', 'task', 'chat'];
+let mobile = '';
+const PAGES = ['phone', 'notify', 'otp', 'chatstart', 'task', 'chat'];
 
 let es = null;
 function show() {
   const p = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'welcome';
   ['welcome', ...PAGES].forEach(n => { $('#' + n).hidden = n !== p; });
+  if (p === 'otp') { $('#onum').textContent = mobile || '—'; $('#otpbox').hidden = true; $('#oerr').textContent = ''; }
   if (p === 'chat' && !es) listen();
 }
 addEventListener('hashchange', show);
+
+// ---- Account: mobile number, notifications, OTP (all can be skipped) ----
+$('#pnext').addEventListener('click', () => {
+  const v = $('#mobile').value.trim();
+  $('#perr').textContent = '';
+  if (!/^\+?[0-9 ]{10,15}$/.test(v)) { $('#perr').textContent = 'सही मोबाइल नंबर लिखिए।'; return; }
+  mobile = v;
+  location.hash = 'notify';
+});
+$('#pskip').addEventListener('click', () => { location.hash = 'chatstart'; });
+$('#nallow').addEventListener('click', async () => {
+  try { if ('Notification' in window) await Notification.requestPermission(); } catch (e) {}
+  location.hash = 'otp';
+});
+$('#nnot').addEventListener('click', () => { location.hash = 'otp'; });
+$('#getotp').addEventListener('click', async () => {
+  $('#oerr').textContent = '';
+  try {
+    const r = await post('/api/otp/send', { mobile });
+    if (r.ok) { $('#otpbox').hidden = false; $('#otpin').focus(); return; }
+  } catch (e) {}
+  $('#oerr').textContent = 'OTP सेवा अभी चालू नहीं है। आप Skip करके ऐप इस्तेमाल कर सकते हैं।';
+});
+$('#otpgo').addEventListener('click', async () => {
+  const code = $('#otpin').value.trim();
+  $('#oerr').textContent = '';
+  if (!/^[0-9]{6}$/.test(code)) { $('#oerr').textContent = '6 अंकों का OTP लिखिए।'; return; }
+  try {
+    const r = await post('/api/otp/verify', { mobile, code });
+    if (r.ok) { location.hash = 'chatstart'; return; }
+    $('#oerr').textContent = (await r.json()).error || 'OTP सही नहीं है।';
+  } catch (e) {
+    $('#oerr').textContent = 'OTP जाँच नहीं हो सकी। Skip करके आगे बढ़िए।';
+  }
+});
+$('#oskip').addEventListener('click', () => { location.hash = 'chatstart'; });
 
 // AI चैट start: the AI picked here starts the task
 $('#cback').addEventListener('click', () => { location.hash = ''; });
