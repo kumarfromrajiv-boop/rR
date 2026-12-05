@@ -114,13 +114,6 @@ async def api_reply(request: Request):
     return {"ok": True}
 
 
-# The Stop button.
-@app.post("/api/stop")
-async def api_stop():
-    hub.stop()
-    return {"ok": True}
-
-
 # Live messages for the Chat page.
 @app.get("/api/events")
 async def api_events(request: Request):
