@@ -49,7 +49,7 @@ textarea{min-height:76px;resize:vertical}
 .msg.step{align-self:flex-end;border:1px dashed var(--line);color:var(--muted);font-size:.9rem;padding:6px 12px}
 
 /* The composer: one rounded box, like the chat box in Claude */
-.composer{margin:8px 12px 12px;border:1px solid var(--line);border-radius:20px;background:var(--panel);padding:10px 12px 8px;display:grid;gap:6px}
+.composer{position:relative;margin:8px 12px 12px;border:1px solid var(--line);border-radius:20px;background:var(--panel);padding:10px 12px 8px;display:grid;gap:6px}
 .composer textarea{border:0;background:transparent;padding:6px 4px;min-height:40px;max-height:160px;resize:none;width:100%}
 .composer textarea:focus{outline:none}
 .tools{display:flex;align-items:center;gap:8px}
@@ -59,6 +59,12 @@ textarea{min-height:76px;resize:vertical}
 .round.mic.on{border-color:var(--bad);color:var(--bad)}
 .round:disabled{opacity:.4;cursor:not-allowed}
 #attach{font-size:.9rem;color:var(--muted);padding:0 4px}
+
+/* The + menu: file, photo, camera */
+.plusmenu{position:absolute;left:12px;bottom:calc(100% + 8px);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px;display:grid;gap:4px;min-width:200px;box-shadow:0 8px 24px rgba(0,0,0,.45);z-index:5}
+.plusmenu button{background:transparent;border:0;color:var(--ink);text-align:left;padding:10px 12px;border-radius:10px;font:500 1rem system-ui,sans-serif;cursor:pointer;display:flex;gap:10px;align-items:center}
+.plusmenu button:hover{background:var(--field)}
+
 .newjob{display:grid;gap:8px;padding:12px;border-top:1px solid var(--line);background:var(--panel)}
 .newjob textarea{width:100%}
 </style></head>
@@ -119,15 +125,23 @@ textarea{min-height:76px;resize:vertical}
   </div>
 
   <form class="composer" id="form">
+    <div id="plusmenu" class="plusmenu" hidden>
+      <button type="button" id="optfile">📁 फ़ाइल</button>
+      <button type="button" id="optphoto">🖼️ फ़ोटो</button>
+      <button type="button" id="optcam">📷 कैमरा</button>
+    </div>
     <div id="attach"></div>
     <textarea id="text" rows="1" placeholder="Reply to the AI…" autocomplete="off" aria-label="Reply"></textarea>
     <div class="tools">
-      <button class="round" type="button" id="plus" title="फ़ोटो भेजें" aria-label="Add photo">+</button>
+      <button class="round" type="button" id="plus" title="फ़ाइल, फ़ोटो या कैमरा" aria-label="Add">+</button>
       <select id="aichat" aria-label="AI"><option value="chat">AI चैट (GPT 5.6 Sol)</option><option value="claude">Claude (Haiku 5.5)</option></select>
       <button class="round mic" type="button" id="mic" title="बोलकर लिखें" aria-label="Speak">🎤</button>
       <button class="round send" type="submit" id="send" title="भेजें" aria-label="Send">↑</button>
     </div>
-    <input id="file" type="file" multiple accept="image/*" hidden>
+    <!-- three pickers: any file, the gallery (photos only), and the camera -->
+    <input id="fileAny" type="file" multiple accept="image/*,video/*,text/*,.pdf,.doc,.docx" hidden>
+    <input id="filePhoto" type="file" multiple accept="image/*" hidden>
+    <input id="fileCam" type="file" accept="image/*" capture="environment" hidden>
   </form>
 </main>
 
@@ -137,7 +151,7 @@ const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'ap
 
 let chosenAI = 'chat';          // the AI for the next task and for the chat (GPT by default)
 let lastUrl = '';               // the website of the last Claude task
-let attached = [];              // photos waiting to go with the next message: [{id, name}]
+let attached = [];              // files waiting to go with the next message: [{id, name}]
 const PAGES = ['chatstart', 'task', 'chat'];
 
 let es = null;
@@ -193,10 +207,17 @@ $('#aichat').addEventListener('change', async () => {
   await post('/api/model', { ai: chosenAI });
 });
 
-// Photos: the + button opens the gallery; each photo waits for the next message
-$('#plus').addEventListener('click', () => $('#file').click());
-$('#file').addEventListener('change', async () => {
-  for (const f of $('#file').files) {
+// The + menu: file, photo, or camera. Each one opens its own picker.
+const menu = $('#plusmenu');
+$('#plus').addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; });
+document.addEventListener('click', e => { if (!menu.contains(e.target) && e.target !== $('#plus')) menu.hidden = true; });
+$('#optfile').addEventListener('click', () => { menu.hidden = true; $('#fileAny').click(); });
+$('#optphoto').addEventListener('click', () => { menu.hidden = true; $('#filePhoto').click(); });
+$('#optcam').addEventListener('click', () => { menu.hidden = true; $('#fileCam').click(); });
+
+// Whatever was picked: upload it, and it waits for the next message
+async function takeFiles(input) {
+  for (const f of input.files) {
     if (f.size > 8 * 1024 * 1024) { $('#attach').textContent = f.name + ': 8 MB से बड़ी है।'; continue; }
     const data = await new Promise(res => { const rd = new FileReader(); rd.onload = () => res(rd.result.split(',')[1]); rd.readAsDataURL(f); });
     const r = await post('/api/upload', { name: f.name, mime: f.type, data });
@@ -204,9 +225,10 @@ $('#file').addEventListener('change', async () => {
     if (r.ok) attached.push({ id: j.id, name: j.name });
     else $('#attach').textContent = f.name + ': ' + (j.error || 'upload failed');
   }
-  $('#file').value = '';
+  input.value = '';
   showAttached();
-});
+}
+['fileAny', 'filePhoto', 'fileCam'].forEach(id => $('#' + id).addEventListener('change', e => takeFiles(e.target)));
 function showAttached() {
   $('#attach').textContent = attached.length ? '📎 ' + attached.map(a => a.name).join(', ') : '';
 }
@@ -278,7 +300,7 @@ function listen() {
   };
 }
 
-// Send: the text and the photos go together
+// Send: the text and the files go together
 $('#form').addEventListener('submit', async e => {
   e.preventDefault();
   const t = $('#text').value.trim();
