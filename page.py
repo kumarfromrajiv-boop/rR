@@ -70,7 +70,7 @@ input[type=checkbox]{accent-color:var(--blue);width:22px;height:22px}
 <!-- Page 1: Welcome -->
 <main id="welcome">
   <h1>Welcome to AI Browser</h1>
-  <div><button class="btn" type="button" onclick="go('choose')">Start</button></div>
+  <div><a class="btn" href="#choose">Start</a></div>
 </main>
 
 <!-- Page 2a: Choose the AI -->
@@ -126,7 +126,7 @@ input[type=checkbox]{accent-color:var(--blue);width:22px;height:22px}
     <input id="text" placeholder="Reply to the AI…" autocomplete="off" aria-label="Reply">
     <button class="btn" type="submit">Send</button>
     <button class="btn alt" type="button" id="msgbtn" disabled>Message</button>
-    <button class="btn" type="button" id="startbtn" disabled>Start</button>
+    <button class="btn alt" type="button" id="startbtn" disabled>Start</button>
     <button class="btn stop" type="button" id="stop" disabled>Stop</button>
   </form>
   <!-- A new task is typed right here, in the same chat page: no new page opens. Shown only when no task runs. -->
@@ -149,14 +149,14 @@ input[type=checkbox]{accent-color:var(--blue);width:22px;height:22px}
 
 <script>
 const $ = s => document.querySelector(s);
-// पेज बदलें, history में नई एंट्री न जोड़ें (ताकि Start दबाने पर एक पेज पीछे न जाए)
-function go(p) { location.replace('#' + p); }
 const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) });
 
 // Which AI the user picked on the Choose page: 'claude' or 'chat'
 let chosenAI = 'claude';
-// The last task's website, so a new task typed in the chat can reuse it (Claude needs one)
+// The last task that was started, so Start can run it again right here (no page change)
 let lastUrl = '';
+let lastBody = null;
+function startTask(body) { lastBody = body; return post('/api/task', body); }
 const PAGES = ['choose', 'chatstart', 'task', 'chat', 'message'];
 
 // Page switching
@@ -169,45 +169,45 @@ function show() {
 addEventListener('hashchange', show);
 
 // Choose page
-$('#pickchat').addEventListener('click', () => { chosenAI = 'chat'; go('chatstart'); });
-$('#pickclaude').addEventListener('click', () => { chosenAI = 'claude'; go('task'); });
-$('#chback').addEventListener('click', () => { go(''); });
+$('#pickchat').addEventListener('click', () => { chosenAI = 'chat'; location.hash = 'chatstart'; });
+$('#pickclaude').addEventListener('click', () => { chosenAI = 'claude'; location.hash = 'task'; });
+$('#chback').addEventListener('click', () => { location.hash = ''; });
 
 // AI चैट start: the user writes the job; the AI asks the rest, one question at a time
-$('#cback').addEventListener('click', () => { go('choose'); });
+$('#cback').addEventListener('click', () => { location.hash = 'choose'; });
 $('#cgo').addEventListener('click', async () => {
   const task = $('#cjob').value.trim(), cerr = $('#cerr');
   cerr.textContent = '';
   if (!task) { cerr.textContent = 'पहले बताइए क्या करवाना है।'; return; }
-  const r = await post('/api/task', { url: '', task, how: '', step_by_step: false, steps: '',
+  const r = await startTask({ url: '', task, how: '', step_by_step: false, steps: '',
     browser: 'playwright', ai: 'chat' });
-  if (r.ok) { lastUrl = ''; if (es) { es.close(); es = null; } $('#log').innerHTML = ''; $('#cjob').value = ''; go('chat'); }
+  if (r.ok) { lastUrl = ''; if (es) { es.close(); es = null; } $('#log').innerHTML = ''; $('#cjob').value = ''; location.hash = 'chat'; }
   else { cerr.textContent = (await r.json()).error || 'Could not start.'; }
 });
 
 // Task page (Claude)
-const st = $('#status'), go_btn = $('#go'), err = $('#err');
+const st = $('#status'), go = $('#go'), err = $('#err');
 async function check() {
   const b = document.querySelector('input[name=browser]:checked');
   if (!b) return;
-  st.hidden = false; st.className = 'pill'; st.textContent = 'Checking…'; go_btn.disabled = true;
+  st.hidden = false; st.className = 'pill'; st.textContent = 'Checking…'; go.disabled = true;
   const r = await (await fetch('/api/check?browser=' + b.value)).json();
   st.className = 'pill ' + (!r.exists ? 'no' : r.status === 'Live' ? 'live' : 'busy');
   st.textContent = !r.exists ? 'Not found on server' + (r.detail ? ': ' + r.detail : '')
     : 'Found on server · ' + r.status + (r.status === 'Busy' ? ' (one task at a time)' : '');
-  go_btn.disabled = !(r.exists && r.status === 'Live');
+  go.disabled = !(r.exists && r.status === 'Live');
 }
 document.querySelectorAll('input[name=browser]').forEach(i => i.addEventListener('change', check));
 $('#sbs').addEventListener('change', () => { $('#stepsbox').hidden = !$('#sbs').checked; });
-go_btn.addEventListener('click', async () => {
+go.addEventListener('click', async () => {
   err.textContent = '';
   const url = $('#url').value.trim(), task = $('#job').value.trim();
   if (!url || !task) { err.textContent = 'Enter a URL and what should be done.'; return; }
   const sbs = $('#sbs').checked, steps = $('#steps').value.trim();
   if (sbs && !steps) { err.textContent = 'Write the steps, or untick Step by step.'; return; }
-  const r = await post('/api/task', { url, task, how: $('#how').value.trim(), step_by_step: sbs, steps: sbs ? steps : '',
+  const r = await startTask({ url, task, how: $('#how').value.trim(), step_by_step: sbs, steps: sbs ? steps : '',
     browser: document.querySelector('input[name=browser]:checked').value, ai: 'claude' });
-  if (r.ok) { lastUrl = url; if (es) { es.close(); es = null; } $('#log').innerHTML = ''; go('chat'); }
+  if (r.ok) { lastUrl = url; if (es) { es.close(); es = null; } $('#log').innerHTML = ''; location.hash = 'chat'; }
   else { err.textContent = (await r.json()).error || 'Could not start.'; check(); }
 });
 
@@ -220,9 +220,17 @@ $('#ngo').addEventListener('click', async () => {
   const body = chosenAI === 'chat'
     ? { url: '', task, how: '', step_by_step: false, steps: '', browser: 'playwright', ai: 'chat' }
     : { url: lastUrl, task, how: '', step_by_step: false, steps: '', browser: 'playwright', ai: 'claude' };
-  const r = await post('/api/task', body);
+  const r = await startTask(body);
   if (r.ok) { $('#njob').value = ''; $('#log').innerHTML = ''; }
   else { nerr.textContent = (await r.json()).error || 'Could not start.'; }
+});
+
+// Start: runs the last task again, right here. It never changes the page.
+$('#startbtn').addEventListener('click', async () => {
+  if (!lastBody) return;
+  const r = await startTask(lastBody);
+  if (r.ok) { $('#log').innerHTML = ''; }
+  else { $('#nerr').textContent = (await r.json()).error || 'Could not start.'; }
 });
 
 // Live status box: what the task is, what the server is doing now, and the full list on tap
@@ -248,8 +256,8 @@ function listen() {
     if (m.role === 'state') {
       stop.disabled = !m.running;
       $('#msgbtn').disabled = !m.running;
-      $('#startbtn').disabled = !!m.running;  // task चल रहा हो तो Start बंद, वरना खुला
-      $('#newjob').hidden = !!m.running;      // the new-task box shows only when no task is running
+      $('#startbtn').disabled = !!m.running || !lastBody;   // Start is on only when no task runs and one was run before
+      $('#newjob').hidden = !!m.running;                     // the new-task box shows only when no task is running
       return;
     }
     const d = document.createElement('div');
@@ -263,17 +271,16 @@ $('#form').addEventListener('submit', e => {
   if (t) { post('/api/reply', { text: t }); $('#text').value = ''; }
 });
 $('#stop').addEventListener('click', () => post('/api/stop'));
-$('#startbtn').addEventListener('click', () => post('/api/start'));
 
 // Message page
-$('#msgbtn').addEventListener('click', () => { go('message'); });
-$('#mback').addEventListener('click', () => { go('chat'); });
+$('#msgbtn').addEventListener('click', () => { location.hash = 'message'; });
+$('#mback').addEventListener('click', () => { location.hash = 'chat'; });
 $('#mnext').addEventListener('click', async () => {
   const send = $('#msend').value.trim(), notify = $('#mnotify').value.trim(), merr = $('#merr');
   merr.textContent = '';
   if (!send && !notify) { merr.textContent = 'Write the messages to send, or what you want to be told about.'; return; }
   const r = await post('/api/message', { send, notify });
-  if (r.ok) { $('#msend').value = ''; $('#mnotify').value = ''; go('chat'); }
+  if (r.ok) { $('#msend').value = ''; $('#mnotify').value = ''; location.hash = 'chat'; }
   else { merr.textContent = (await r.json()).error || 'Could not save.'; }
 });
 
