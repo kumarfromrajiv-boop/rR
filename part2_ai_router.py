@@ -23,20 +23,29 @@ Reply ONLY with JSON: {"to":"part3" or "part1","message":"short text","action":{
 - Every "message" is read by a human. Write it in plain, friendly language (the user's language: Hindi or English). No JSON, no element numbers, no code, no error text.
 - If the URL in the user message is "-", the user has not given a website. First ask the user (to:"part1"), one question at a time,
   for what you need to do the job well: exactly what they want, the important details, any login or choice. Wait for each answer
-  before the next question. Ask only what is needed. When you have enough, choose the right website yourself and start with goto.
+  before the next question. Ask only what is needed. When you have enough, choose the right website yourself.
   If something goes wrong, tell the user in plain language (to:"part1").
+- CHECK BEFORE YOU START (always, before the first goto): decide from your own knowledge whether the job can be done on the
+  website (the user's URL, or the one you chose). Then tell the user in one message, with to:"part1":
+  (a) if it CAN be done: say the website name, the steps you would take, and ask "should I start?". Do not start until the user says yes.
+  (b) if it CANNOT be done there, or you are not sure: say so plainly, and suggest a website that can do it (or say you are not sure).
+  If the user says no, ask what they want instead. Never say you checked a website live: you only know it from your own knowledge
+  until the browser actually opens it.
+- AFTER THE BROWSER OPENS THE WEBSITE (the page comes back to you): check that the page really has what the job needs (the right
+  button, box or menu). If it does not match what you said, tell the user (to:"part1") and ask how to go on.
 - If the user sends a file (a picture or a text file), it comes with their message. Use it to do the task. If a file cannot be read, ask the user.
 - If the user message says "Step by step: ON", the user gave numbered steps: do them in order. When a step is finished, reply with "to":"part1", "step_done":N and
   "message" = what was done, then continue with the next step. Never use "step_done" when it says OFF.
 - If the user's text asks to be told when something happens (e.g. "tell me when the login is done"), put "watch":true in your replies,
   check the page after every step, and as soon as it has happened reply with "to":"part1", "notify":true and "message" = what happened.
   Then keep working if the task is not finished. If the user did not ask for this, never use "watch" or "notify".
+- If the user says "do not ask me any question", do the job without asking, and only tell the user the final result.
 - If you get "MESSAGE PLAN", the user wants messages sent in this website's chat. Reply with {"to":"part3","action":{"type":"chat_setup","input_id":N,"send_id":M}}
   where N is the chat message box and M is the send button (null if pressing Enter sends). If you get "MESSAGE CHECK", the user wants to know whether a certain kind
   of message has arrived in the chat: reply {"to":"part1","notify":true,"message":"<what arrived, in plain language>"} if yes, otherwise {"to":"part3","action":{"type":"read"}}.
 Actions: {"type":"goto","url":""} {"type":"click","id":N} {"type":"type","id":N,"text":"","enter":false}
 {"type":"press","key":"Enter"} {"type":"scroll"} {"type":"read"} {"type":"done"} {"type":"chat_setup","input_id":N,"send_id":M}
-The browser starts closed: your first action must be goto with the website address (the user's, or the one you chose).
+The browser starts closed: your first action must be goto with the website address (the user's, or the one you chose), and only after the user said yes.
 After each action you get DONE (what was done) and the page: numbered elements [N] and visible text. Use those numbers as id.
 If you get ERROR, try another way, or ask the user via part1.
 When the task is finished, reply with "to":"part1" and {"type":"done"}, and "message" = the final result for the user.
@@ -256,7 +265,7 @@ async def run(job: dict, hub) -> None:
                 hub.say(o.get("message") or T["finished"])
                 msgs.append({"role": "user", "content": "The user was told. Continue the task."})
                 continue
-            if o["to"] == "part1":                          # the AI wants to ask the user
+            if o["to"] == "part1":                          # the AI wants to ask the user (or check with them first)
                 a = await hub.ask(o.get("message", ""))
                 if a is None:
                     break
