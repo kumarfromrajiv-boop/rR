@@ -11,7 +11,7 @@ import part3_worker as part3
 
 BASE = os.getenv("AI_BASE_URL") or "https://api.aicredits.in/v1"
 MODEL = os.getenv("AI_MODEL") or "claude-haiku-5.5"                  # the Claude choice
-MODEL_CHAT = os.getenv("AI_MODEL_CHAT") or "openai/gpt-5.5-sol"      # the AI चैट choice
+MODEL_CHAT = os.getenv("AI_MODEL_CHAT") or "openai/gpt-5.6-sol"      # the AI चैट choice (GPT 5.6 Sol)
 AI_MODELS = {"claude": MODEL, "chat": MODEL_CHAT}                    # only these two models are ever sent
 _model = MODEL                                                       # the model of the task that is running now
 
