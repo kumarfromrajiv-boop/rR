@@ -1,4 +1,4 @@
-# Part 1: talks to the user. Takes the task, shows steps, asks the user's questions, takes the files the user sends.
+# Part 1: talks to the user. Takes the task, shows steps, asks the user's questions (one box, many questions), takes files.
 import asyncio
 import json
 import re
@@ -14,6 +14,7 @@ clients: set[asyncio.Queue] = set()
 history: list[dict] = []
 job = None
 waiter: asyncio.Future | None = None
+pending_ask: dict | None = None          # the question box the page must show now (None when nothing is asked)
 default_ai = "chat"                       # the AI picked in the chat, used for the next task
 
 
@@ -38,8 +39,12 @@ def emit(role: str, text: str) -> None:
     emit_status()
 
 
+def _state_msg() -> dict:
+    return {"role": "state", "running": job is not None, "waiting": waiter is not None, "ask": pending_ask}
+
+
 def state() -> None:
-    m = {"role": "state", "running": job is not None, "waiting": waiter is not None}
+    m = _state_msg()
     for c in list(clients):
         _send(c, m)
     emit_status()
@@ -53,7 +58,7 @@ def attach(request: Request) -> StreamingResponse:
     q: asyncio.Queue = asyncio.Queue()
     for m in history:
         _send(q, m)
-    _send(q, {"role": "state", "running": job is not None, "waiting": waiter is not None})
+    _send(q, _state_msg())
     _send(q, {"role": "status", **status.snapshot()})
     clients.add(q)
 
@@ -83,7 +88,7 @@ def start(info: dict, run) -> None:
 
 
 async def _run(j: dict, run) -> None:
-    global job, waiter
+    global job, waiter, pending_ask
     try:
         await run(j, SimpleNamespace(say=say, step=step, ask=ask))
     except Exception as e:
@@ -94,6 +99,7 @@ async def _run(j: dict, run) -> None:
     finally:
         job = None
         waiter = None
+        pending_ask = None
         status.finish()
         state()
 
@@ -108,7 +114,7 @@ def set_ai(ai: str) -> None:
 
 
 def reply(text: str, file_ids=None) -> None:
-    """The user typed a reply and/or sent files: an answer to an AI question, or a message during the task."""
+    """The user answered (the question box or the chat) and/or sent files."""
     global waiter
     text = str(text or "").strip()
     files = part8.take(file_ids)
@@ -137,13 +143,23 @@ def step(t) -> None:
     emit("step", str(t))
 
 
-async def ask(q):
-    """The AI wants to ask the user something; the user's answer comes back (files go to job['answer_files'])."""
-    global waiter
+async def ask(q, questions=None):
+    """The AI asks the user. 'questions' is an optional list of {q, options}: they show in one big box
+    (one question after another, last one submits). Returns the user's answer text."""
+    global waiter, pending_ask
     emit("ai", str(q))
+    qs = []
+    for x in (questions or [])[:5]:
+        if isinstance(x, dict) and str(x.get("q", "")).strip():
+            opts = [str(o).strip() for o in (x.get("options") or []) if str(o).strip()][:6]
+            qs.append({"q": str(x["q"]).strip(), "options": opts})
+    pending_ask = {"message": str(q), "questions": qs}
     waiter = asyncio.get_running_loop().create_future()
     state()
-    return await waiter
+    try:
+        return await waiter
+    finally:
+        pending_ask = None
 
 
 def set_plan(plan: dict) -> bool:
