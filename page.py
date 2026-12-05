@@ -48,8 +48,18 @@ textarea{min-height:76px;resize:vertical}
 .msg.ai{align-self:flex-end;background:var(--blue);color:#fff;border-bottom-right-radius:4px}
 .msg.step{align-self:flex-end;border:1px dashed var(--line);color:var(--muted);font-size:.9rem;padding:6px 12px}
 
+/* The question box: a big card with the question, the choices, and a box to type the answer */
+.askcard{margin:8px 12px 0;border:1px solid var(--blue);border-radius:16px;background:var(--panel);padding:14px;display:grid;gap:12px;max-height:70vh;overflow-y:auto}
+.askhead{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--blue2);font-weight:600}
+.asktitle{margin:0;font-size:1.05rem;font-weight:600}
+.askopt{display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.askopt:has(input:checked){border-color:var(--blue);background:var(--field)}
+.askopt input{accent-color:var(--blue);width:18px;height:18px;flex:none}
+.askother{width:100%;min-height:70px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink);font:inherit;resize:vertical}
+.askbtns{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
+
 /* The composer: one rounded box, like the chat box in Claude */
-.composer{position:relative;margin:8px 12px 12px;border:1px solid var(--line);border-radius:20px;background:var(--panel);padding:10px 12px 8px;display:grid;gap:6px}
+.composer{margin:8px 12px 12px;border:1px solid var(--line);border-radius:20px;background:var(--panel);padding:10px 12px 8px;display:grid;gap:6px;position:relative}
 .composer textarea{border:0;background:transparent;padding:6px 4px;min-height:40px;max-height:160px;resize:none;width:100%}
 .composer textarea:focus{outline:none}
 .tools{display:flex;align-items:center;gap:8px}
@@ -117,6 +127,21 @@ textarea{min-height:76px;resize:vertical}
   </div>
   <div id="log" aria-live="polite"></div>
 
+  <!-- The question box: shown when the AI asks the user something -->
+  <div id="askcard" class="askcard" hidden>
+    <div class="askhead"><span>AI पूछ रहा है</span><span id="askprog" class="hint"></span></div>
+    <p id="asktitle" class="asktitle"></p>
+    <div id="askbody"></div>
+    <p id="askerr" class="err" role="alert"></p>
+    <div class="askbtns">
+      <button class="btn alt" type="button" id="askskip">Skip all</button>
+      <div class="row">
+        <button class="btn alt" type="button" id="askback">Back</button>
+        <button class="btn" type="button" id="asknext">Next</button>
+      </div>
+    </div>
+  </div>
+
   <!-- A new task is typed right here. Shown only when no task is running. -->
   <div id="newjob" class="newjob" hidden>
     <textarea id="njob" placeholder="नया काम लिखें…" aria-label="New task"></textarea>
@@ -138,7 +163,6 @@ textarea{min-height:76px;resize:vertical}
       <button class="round mic" type="button" id="mic" title="बोलकर लिखें" aria-label="Speak">🎤</button>
       <button class="round send" type="submit" id="send" title="भेजें" aria-label="Send">↑</button>
     </div>
-    <!-- three pickers: any file, the gallery (photos only), and the camera -->
     <input id="fileAny" type="file" multiple accept="image/*,video/*,text/*,.pdf,.doc,.docx" hidden>
     <input id="filePhoto" type="file" multiple accept="image/*" hidden>
     <input id="fileCam" type="file" accept="image/*" capture="environment" hidden>
@@ -149,9 +173,9 @@ textarea{min-height:76px;resize:vertical}
 const $ = s => document.querySelector(s);
 const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) });
 
-let chosenAI = 'chat';          // the AI for the next task and for the chat (GPT by default)
-let lastUrl = '';               // the website of the last Claude task
-let attached = [];              // files waiting to go with the next message: [{id, name}]
+let chosenAI = 'chat';
+let lastUrl = '';
+let attached = [];
 const PAGES = ['chatstart', 'task', 'chat'];
 
 let es = null;
@@ -201,21 +225,129 @@ go.addEventListener('click', async () => {
   else { err.textContent = (await r.json()).error || 'Could not start.'; check(); }
 });
 
-// The AI picked in the chat: the server switches the model of the running task (or the next one)
 $('#aichat').addEventListener('change', async () => {
   chosenAI = $('#aichat').value;
   await post('/api/model', { ai: chosenAI });
 });
 
-// The + menu: file, photo, or camera. Each one opens its own picker.
-const menu = $('#plusmenu');
-$('#plus').addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; });
-document.addEventListener('click', e => { if (!menu.contains(e.target) && e.target !== $('#plus')) menu.hidden = true; });
-$('#optfile').addEventListener('click', () => { menu.hidden = true; $('#fileAny').click(); });
-$('#optphoto').addEventListener('click', () => { menu.hidden = true; $('#filePhoto').click(); });
-$('#optcam').addEventListener('click', () => { menu.hidden = true; $('#fileCam').click(); });
+// ---- The question box ----
+// askQs: the questions of the current ask; askIdx: the one on screen; askAns: the answers so far
+let askKey = '', askQs = [], askIdx = 0, askAns = [], askBusy = false;
 
-// Whatever was picked: upload it, and it waits for the next message
+function showAsk(a) {
+  const card = $('#askcard');
+  if (!a) { card.hidden = true; askKey = ''; askBusy = false; return; }
+  const key = JSON.stringify(a);
+  if (key !== askKey) {               // a new question from the AI: start from the first one
+    askKey = key;
+    askQs = (a.questions && a.questions.length) ? a.questions : [{ q: a.message, options: [] }];
+    askIdx = 0; askAns = []; askBusy = false;
+  }
+  card.hidden = false;
+  renderAskQ();
+}
+
+function renderAskQ() {
+  const q = askQs[askIdx], n = askQs.length;
+  $('#askprog').textContent = n > 1 ? (askIdx + 1) + ' of ' + n : '';
+  $('#asktitle').textContent = q.q;
+  const body = $('#askbody');
+  body.innerHTML = '';
+  const saved = askAns[askIdx] || { choice: '', other: '' };
+  (q.options || []).forEach(opt => {
+    const lab = document.createElement('label');
+    lab.className = 'askopt';
+    const rb = document.createElement('input');
+    rb.type = 'radio'; rb.name = 'askopt'; rb.value = opt;
+    if (saved.choice === opt) rb.checked = true;
+    lab.appendChild(rb);
+    lab.appendChild(document.createTextNode(opt));
+    body.appendChild(lab);
+  });
+  const ta = document.createElement('textarea');
+  ta.id = 'askother'; ta.className = 'askother';
+  ta.placeholder = (q.options && q.options.length) ? 'या अपना जवाब लिखें (ऑप्शन न हो तो यहीं लिखें)' : 'अपना जवाब लिखें…';
+  ta.value = saved.other || '';
+  body.appendChild(ta);
+  $('#askback').disabled = askIdx === 0 || askBusy;
+  $('#asknext').textContent = askIdx === n - 1 ? 'भेजें' : 'Next';
+  $('#asknext').disabled = askBusy;
+  $('#askskip').disabled = askBusy;
+  $('#askerr').textContent = '';
+}
+
+// Keep what is typed on this question before moving to another one
+function saveAskQ() {
+  const rb = document.querySelector('input[name=askopt]:checked');
+  const other = ($('#askother') ? $('#askother').value : '').trim();
+  askAns[askIdx] = { choice: rb ? rb.value : '', other };
+}
+
+function answerOf(i) {
+  const a = askAns[i] || { choice: '', other: '' };
+  const parts = [];
+  if (a.choice) parts.push(a.choice);
+  if (a.other) parts.push(a.other);
+  return parts.length ? parts.join(' — ') : '(कोई जवाब नहीं)';
+}
+
+$('#asknext').addEventListener('click', async () => {
+  if (askBusy) return;
+  saveAskQ();
+  const cur = askAns[askIdx];
+  if (!cur.choice && !cur.other) { $('#askerr').textContent = 'कोई ऑप्शन चुनिए या जवाब लिखिए।'; return; }
+  if (askIdx < askQs.length - 1) { askIdx++; renderAskQ(); return; }
+  // last question: send all answers together
+  askBusy = true; renderAskQ();
+  const text = askQs.map((q, i) => q.q + ': ' + answerOf(i)).join('\n');
+  await post('/api/reply', { text });
+});
+$('#askback').addEventListener('click', () => { if (askIdx > 0) { saveAskQ(); askIdx--; renderAskQ(); } });
+$('#askskip').addEventListener('click', async () => {
+  if (askBusy) return;
+  askBusy = true; renderAskQ();
+  await post('/api/reply', { text: '(user skipped the questions)' });
+});
+
+// ---- Live status ----
+function renderLive(m) {
+  $('#live').hidden = !m.task;
+  $('#ltask').textContent = m.task || '';
+  $('#lnow').textContent = m.running ? (m.now || 'शुरू हो रहा है…') : 'काम खत्म';
+  const ol = $('#lsteps');
+  ol.innerHTML = '';
+  (m.steps || []).forEach(s => { const li = document.createElement('li'); li.textContent = s; ol.appendChild(li); });
+}
+
+function resetLog() { $('#log').innerHTML = ''; if (es) { es.close(); es = null; } }
+
+function listen() {
+  const log = $('#log');
+  if (es) es.close();
+  es = new EventSource('/api/events');
+  // The server sends the whole history again on every (re)connect, so start from an empty log each time.
+  es.onopen = () => { log.innerHTML = ''; };
+  es.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.role === 'status') { renderLive(m); return; }
+    if (m.role === 'state') {
+      $('#newjob').hidden = !!m.running;
+      showAsk(m.ask || null);
+      return;
+    }
+    const d = document.createElement('div');
+    d.className = 'msg ' + m.role; d.textContent = m.text;
+    log.appendChild(d); log.scrollTop = log.scrollHeight;
+  };
+}
+
+// ---- Files and voice ----
+$('#plus').addEventListener('click', e => { e.stopPropagation(); $('#plusmenu').hidden = !$('#plusmenu').hidden; });
+document.addEventListener('click', e => { if (!$('#plusmenu').contains(e.target) && e.target !== $('#plus')) $('#plusmenu').hidden = true; });
+$('#optfile').addEventListener('click', () => { $('#plusmenu').hidden = true; $('#fileAny').click(); });
+$('#optphoto').addEventListener('click', () => { $('#plusmenu').hidden = true; $('#filePhoto').click(); });
+$('#optcam').addEventListener('click', () => { $('#plusmenu').hidden = true; $('#fileCam').click(); });
+
 async function takeFiles(input) {
   for (const f of input.files) {
     if (f.size > 8 * 1024 * 1024) { $('#attach').textContent = f.name + ': 8 MB से बड़ी है।'; continue; }
@@ -233,7 +365,6 @@ function showAttached() {
   $('#attach').textContent = attached.length ? '📎 ' + attached.map(a => a.name).join(', ') : '';
 }
 
-// Voice: speak in Hindi or English, the words go into the box (browsers that support it)
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (!SR) { $('#mic').hidden = true; }
 else {
@@ -270,36 +401,6 @@ $('#ngo').addEventListener('click', async () => {
   else { nerr.textContent = (await r.json()).error || 'Could not start.'; }
 });
 
-function renderLive(m) {
-  $('#live').hidden = !m.task;
-  $('#ltask').textContent = m.task || '';
-  $('#lnow').textContent = m.running ? (m.now || 'शुरू हो रहा है…') : 'काम खत्म';
-  const ol = $('#lsteps');
-  ol.innerHTML = '';
-  (m.steps || []).forEach(s => { const li = document.createElement('li'); li.textContent = s; ol.appendChild(li); });
-}
-
-function resetLog() { $('#log').innerHTML = ''; if (es) { es.close(); es = null; } }
-
-function listen() {
-  const log = $('#log');
-  if (es) es.close();
-  es = new EventSource('/api/events');
-  // The server sends the whole history again on every (re)connect, so start from an empty log each time.
-  es.onopen = () => { log.innerHTML = ''; };
-  es.onmessage = e => {
-    const m = JSON.parse(e.data);
-    if (m.role === 'status') { renderLive(m); return; }
-    if (m.role === 'state') {
-      $('#newjob').hidden = !!m.running;
-      return;
-    }
-    const d = document.createElement('div');
-    d.className = 'msg ' + m.role; d.textContent = m.text;
-    log.appendChild(d); log.scrollTop = log.scrollHeight;
-  };
-}
-
 // Send: the text and the files go together
 $('#form').addEventListener('submit', async e => {
   e.preventDefault();
@@ -310,7 +411,6 @@ $('#form').addEventListener('submit', async e => {
   $('#text').value = '';
   await post('/api/reply', { text: t, files: ids });
 });
-// Enter sends, Shift+Enter makes a new line
 $('#text').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#form').requestSubmit(); }
 });
