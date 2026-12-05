@@ -1,4 +1,4 @@
-# Part 1: talks to the user. Takes the task, shows steps, asks the user's questions.
+# Part 1: talks to the user. Takes the task, shows steps, asks the user's questions, takes the files the user sends.
 import asyncio
 import json
 import re
@@ -8,11 +8,13 @@ from fastapi import Request
 from fastapi.responses import StreamingResponse
 
 import part7_status as status
+import part8_files as part8
 
 clients: set[asyncio.Queue] = set()
 history: list[dict] = []
 job = None
 waiter: asyncio.Future | None = None
+default_ai = "chat"                       # the AI picked in the chat, used for the next task
 
 
 def _send(q: asyncio.Queue, m: dict) -> None:
@@ -96,22 +98,34 @@ async def _run(j: dict, run) -> None:
         state()
 
 
-def reply(text: str) -> None:
-    """The user typed a reply: an answer to an AI question, or a message during the task."""
+def set_ai(ai: str) -> None:
+    """The user picked another AI in the chat: the next task uses it, and a running task switches now."""
+    global default_ai
+    default_ai = ai
+    if job is not None:
+        job["ai"] = ai
+        emit("step", "AI बदल दिया गया: " + ("Claude" if ai == "claude" else "AI चैट (GPT 5.6 Sol)"))
+
+
+def reply(text: str, file_ids=None) -> None:
+    """The user typed a reply and/or sent files: an answer to an AI question, or a message during the task."""
     global waiter
-    text = text.strip()
-    if not text:
+    text = str(text or "").strip()
+    files = part8.take(file_ids)
+    if not text and not files:
         return
-    emit("user", text)
+    shown = text + ("\n📎 " + ", ".join(f["name"] for f in files) if files else "")
+    emit("user", shown)
     if job is None:
         emit("ai", "अभी कोई काम नहीं चल रहा। नया काम शुरू करने के लिए नीचे लिखिए।")
         return
     if waiter is not None and not waiter.done():
+        job["answer_files"] = files
         w, waiter = waiter, None
-        w.set_result(text)
+        w.set_result(text or "(file)")
         state()
     else:
-        job["pending"].append(text)
+        job["pending"].append({"text": text or "(file)", "files": files})
         emit("step", "आपका संदेश नोट कर लिया है, अगले कदम में उसका ध्यान रखा जाएगा।")
 
 
@@ -124,7 +138,7 @@ def step(t) -> None:
 
 
 async def ask(q):
-    """The AI wants to ask the user something; the user's answer comes back."""
+    """The AI wants to ask the user something; the user's answer comes back (files go to job['answer_files'])."""
     global waiter
     emit("ai", str(q))
     waiter = asyncio.get_running_loop().create_future()
