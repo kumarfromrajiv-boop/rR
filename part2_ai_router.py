@@ -1,5 +1,5 @@
 # Part 2: talks to AI (aicredits.in) and sends the answer to the part the AI names.
-# Two AIs can run a task: "claude" (Claude Haiku) and "chat" (GPT 5.5 Sol). Both go through aicredits.
+# One API key, two AIs: the user picks the AI, and the message goes to that model only.
 import asyncio
 import json
 import os
@@ -10,10 +10,10 @@ import httpx
 import part3_worker as part3
 
 BASE = os.getenv("AI_BASE_URL") or "https://api.aicredits.in/v1"
-MODEL = os.getenv("AI_MODEL") or "claude-haiku-5.5"                  # Claude (the first way)
-MODEL_CHAT = os.getenv("AI_MODEL_CHAT") or "openai/gpt-5.5-sol"      # AI चैट (the second way): GPT 5.5 Sol
-AI_MODELS = {"claude": MODEL, "chat": MODEL_CHAT}
-_model = MODEL                                                       # the model used by the task that is running now
+MODEL = os.getenv("AI_MODEL") or "claude-haiku-5.5"                  # the Claude choice
+MODEL_CHAT = os.getenv("AI_MODEL_CHAT") or "openai/gpt-5.5-sol"      # the AI चैट choice
+AI_MODELS = {"claude": MODEL, "chat": MODEL_CHAT}                    # only these two models are ever sent
+_model = MODEL                                                       # the model of the task that is running now
 
 SYSTEM = """You operate a real web browser on a server to finish the user's task.
 Reply ONLY with JSON: {"to":"part3" or "part1","message":"short text","action":{...}}
@@ -72,6 +72,11 @@ WATCH_EVERY = 3.0       # seconds between two looks
 ACTION_KEY = {"goto": "open", "click": "click", "type": "type", "press": "press", "scroll": "scroll"}
 
 
+def chosen_model() -> str:
+    """The model of the running task. Only the two models chosen for this app are ever sent."""
+    return _model if _model in AI_MODELS.values() else MODEL
+
+
 async def ask(messages: list[dict]) -> str:
     async with httpx.AsyncClient(timeout=60) as client:
         r = await client.post(
@@ -80,7 +85,7 @@ async def ask(messages: list[dict]) -> str:
                 "Content-Type": "application/json",
                 "Authorization": "Bearer " + str(os.getenv("AI_API_KEY")),
             },
-            json={"model": _model, "messages": messages, "max_tokens": 1000},
+            json={"model": chosen_model(), "messages": messages, "max_tokens": 1000},
         )
     if r.status_code >= 400:
         raise RuntimeError(f"AI error {r.status_code}: {r.text[:200]}")
@@ -199,7 +204,7 @@ async def handle_plan(job: dict, hub, msgs: list, T: dict) -> None:
 
 async def run(job: dict, hub) -> None:
     global _model
-    _model = AI_MODELS.get(job.get("ai"), MODEL)            # the user picked which AI runs this task
+    _model = AI_MODELS.get(job.get("ai"), MODEL)            # the model the user chose for this task
     T = MSG[lang_of(job)]
     steps = split_steps(job.get("steps")) if job.get("step_by_step") else []   # only when the user chose Step by step
     steps_text = "\n".join(f"{i}. {t}" for i, t in enumerate(steps, 1)) or "-"
