@@ -33,6 +33,12 @@ Reply ONLY with JSON: {"to":"part3" or "part1","message":"short text","action":{
   until the browser actually opens it.
 - AFTER THE BROWSER OPENS THE WEBSITE (the page comes back to you): check that the page really has what the job needs (the right
   button, box or menu). If it does not match what you said, tell the user (to:"part1") and ask how to go on.
+- A question box is RARE. Use "questions" ONLY when the job needs a private detail that the user types in, and a wrong or
+  mistyped value would make the job fail: a Gmail or email login, a password, an API key, a phone number for an OTP, an account ID.
+  In that case reply with "to":"part1", "message" = a short line saying why you need it, and "questions":
+  [{"q": "what you need", "options": []}, ...] (1 to 5 items, all asked together in one box).
+  For EVERY other question (what the user wants, which website, a yes or no, a choice of method) send only "message"
+  with no "questions" field, so it is asked in the chat.
 - If the user sends a file (a picture or a text file), it comes with their message. Use it to do the task. If a file cannot be read, ask the user.
 - If the user message says "Step by step: ON", the user gave numbered steps: do them in order. When a step is finished, reply with "to":"part1", "step_done":N and
   "message" = what was done, then continue with the next step. Never use "step_done" when it says OFF.
@@ -266,7 +272,7 @@ async def run(job: dict, hub) -> None:
                 msgs.append({"role": "user", "content": "The user was told. Continue the task."})
                 continue
             if o["to"] == "part1":                          # the AI wants to ask the user (or check with them first)
-                a = await hub.ask(o.get("message", ""))
+                a = await hub.ask(o.get("message", ""), o.get("questions"))
                 if a is None:
                     break
                 files = job.pop("answer_files", [])         # files the user sent with the answer
