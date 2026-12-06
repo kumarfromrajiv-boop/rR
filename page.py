@@ -10,7 +10,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-app
 [hidden]{display:none!important}
 a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--blue2);outline-offset:2px}
 
-/* Page 1: Welcome: logo and title at the top, Create account at the bottom */
+/* Page 1: Welcome. Logo and title at the top, Create account at the bottom */
 #welcome{min-height:100%;display:flex;flex-direction:column;justify-content:space-between;align-items:center;text-align:center;gap:24px;padding:48px 24px 32px;border-top:4px solid var(--blue)}
 .wtop{display:grid;justify-items:center;gap:22px;margin-top:6vh}
 .logo{width:120px;height:120px}
@@ -23,27 +23,19 @@ h1{font-size:clamp(2rem,6vw,3.6rem);line-height:1.08;margin:0;letter-spacing:-.0
 .btn:hover{filter:brightness(1.12)}
 .btn:disabled{opacity:.4;cursor:not-allowed}
 .btn.alt{background:transparent;color:var(--blue2);border:1px solid var(--blue)}
-#chatstart,#task,#phone,#notify,#otp{max-width:640px;margin:0 auto;padding:24px 16px 48px}
+#phone,#notify,#otp{max-width:640px;margin:0 auto;padding:24px 16px 48px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;display:grid;gap:16px}
-label,legend{font-weight:600}
-fieldset{border:1px solid var(--line);border-radius:10px;padding:12px;margin:0;display:grid;gap:8px}
-fieldset label{font-weight:400;display:flex;gap:10px;align-items:center;padding:6px 0}
-input[type=radio]{accent-color:var(--blue);width:20px;height:20px}
-input[type=checkbox]{accent-color:var(--blue);width:22px;height:22px}
-input[type=url],input[type=tel],input[type=text],textarea,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font:inherit}
+label{font-weight:600}
+input[type=tel],input[type=text],textarea,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font:inherit}
 textarea{min-height:76px;resize:vertical}
 ::placeholder{color:var(--muted);opacity:1}
 .hint{color:var(--muted);font-weight:400;font-size:.9rem}
-.pill{display:inline-block;padding:4px 12px;border-radius:99px;font-size:.9rem;border:1px solid var(--line);color:var(--muted)}
-.pill.live{color:var(--blue2);border-color:var(--blue)}
-.pill.busy{color:var(--warn);border-color:var(--warn)}
-.pill.no{color:var(--bad);border-color:var(--bad)}
 .err{color:var(--bad);min-height:1.4em;margin:0}
-.stepbox{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:10px}
-.check{font-weight:400;display:flex;gap:10px;align-items:center;padding:6px 0}
 .ptitle{margin:0;font-size:1.3rem}
 .intro{margin:0;color:var(--muted)}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+
+/* Page 2: Chat. Starts empty: type in the box at the bottom (the keyboard opens) */
 #chat{display:flex;flex-direction:column;height:100%;max-width:760px;margin:0 auto}
 .live{margin:12px 16px 0;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:10px 14px;font-size:.92rem}
 .live b{color:var(--blue2)}
@@ -87,9 +79,6 @@ textarea{min-height:76px;resize:vertical}
 .tile{background:var(--field);border:1px solid var(--line);border-radius:18px;padding:16px 8px 14px;display:grid;justify-items:center;gap:10px;cursor:pointer;color:var(--ink);font:500 .95rem system-ui,sans-serif}
 .tile:active{filter:brightness(1.2)}
 .tile .ic{width:56px;height:56px;border-radius:50%;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:1.6rem}
-
-.newjob{display:grid;gap:8px;padding:12px;border-top:1px solid var(--line);background:var(--panel)}
-.newjob textarea{width:100%}
 </style></head>
 <body>
 
@@ -109,7 +98,7 @@ textarea{min-height:76px;resize:vertical}
   <div class="wbottom"><a class="btn wide" href="#phone">Create account</a></div>
 </main>
 
-<!-- Page 2a: Mobile number (for the account). Skip = use the app without an account -->
+<!-- Account step 1: mobile number. Skip = use the app without an account -->
 <main id="phone" hidden><div class="card">
   <h2 class="ptitle">अपना मोबाइल नंबर दीजिए</h2>
   <p class="intro">इसी नंबर पर OTP आएगा। अकाउंट न बनाना हो तो Skip दबाइए।</p>
@@ -118,14 +107,14 @@ textarea{min-height:76px;resize:vertical}
   <div class="row"><button class="btn alt" id="pskip" type="button">Skip</button><button class="btn" id="pnext" type="button">Next</button></div>
 </div></main>
 
-<!-- Page 2b: Notifications (Allow or Not now) -->
+<!-- Account step 2: notifications (Allow or Not now) -->
 <main id="notify" hidden><div class="card">
   <h2 class="ptitle">नोटिफिकेशन की अनुमति दें</h2>
   <p class="intro">ताकि काम पूरा होने या किसी सवाल पर आपको खबर मिल सके।</p>
   <div class="row"><button class="btn alt" id="nnot" type="button">Not now</button><button class="btn" id="nallow" type="button">Allow</button></div>
 </div></main>
 
-<!-- Page 2c: OTP. Get OTP shows a box below for the code -->
+<!-- Account step 3: OTP. Get OTP shows a box below for the code -->
 <main id="otp" hidden><div class="card">
   <h2 class="ptitle">OTP भेजें</h2>
   <p class="intro">नंबर: <b id="onum"></b></p>
@@ -139,38 +128,6 @@ textarea{min-height:76px;resize:vertical}
   <div class="row"><button class="btn alt" id="oskip" type="button">Skip</button></div>
 </div></main>
 
-<!-- Page 3a: AI चैट start: pick the AI, write the job -->
-<main id="chatstart" hidden><div class="card">
-  <h2 class="ptitle">AI चैट</h2>
-  <div><label for="aistart">किस AI से काम करवाना है?</label>
-    <select id="aistart"><option value="chat">AI चैट (GPT 5.6 Sol)</option><option value="claude">Claude (Haiku 5.5)</option></select></div>
-  <p class="intro">बताइए क्या करवाना है। AI ज़रूरी सवाल एक-एक करके पूछेगा, आप जवाब देते जाइए।</p>
-  <div><label for="cjob">आप क्या करवाना चाहते हैं?</label><textarea id="cjob"></textarea></div>
-  <p id="cerr" class="err" role="alert"></p>
-  <div class="row"><button class="btn alt" id="cback" type="button">Back</button><button class="btn" id="cgo" type="button">शुरू करें</button></div>
-</div></main>
-
-<!-- Page 3b: Task (Claude: the website address is needed) -->
-<main id="task" hidden><div class="card">
-  <p class="intro">AI: <b>Claude</b></p>
-  <fieldset><legend>Where should the website open?</legend>
-    <label><input type="radio" name="browser" value="playwright"> Playwright</label>
-    <div><span id="status" class="pill" hidden></span></div>
-  </fieldset>
-  <div><label for="url">Website URL</label><input id="url" type="url" placeholder="https://example.com"></div>
-  <div class="stepbox">
-    <label class="check"><input type="checkbox" id="sbs"> Step by step</label>
-    <div id="stepsbox" hidden>
-      <label for="steps">Write how the AI should do it, one step per line</label>
-      <textarea id="steps"></textarea>
-    </div>
-  </div>
-  <div><label for="job">What should be done? <span class="hint">(required)</span></label><textarea id="job"></textarea></div>
-  <div><label for="how">How should it be done? <span class="hint">(optional)</span></label><textarea id="how"></textarea></div>
-  <p id="err" class="err" role="alert"></p>
-  <button id="go" class="btn" disabled>Run task</button>
-</div></main>
-
 <!-- The + sheet: Camera, Photos, Files (tap one; the sheet closes) -->
 <div id="sheetbg" class="sheetbg" hidden></div>
 <div id="sheet" class="sheet" hidden role="dialog" aria-label="Add to chat">
@@ -182,7 +139,7 @@ textarea{min-height:76px;resize:vertical}
   </div>
 </div>
 
-<!-- Page 4: Chat -->
+<!-- Chat: opens after the account step (created or skipped). Empty until the user types -->
 <main id="chat" hidden>
   <div id="live" class="live" hidden>
     <div><b>काम:</b> <span id="ltask"></span></div>
@@ -206,16 +163,9 @@ textarea{min-height:76px;resize:vertical}
     </div>
   </div>
 
-  <!-- A new task is typed right here. Shown only when no task is running. -->
-  <div id="newjob" class="newjob" hidden>
-    <textarea id="njob" placeholder="नया काम लिखें…" aria-label="New task"></textarea>
-    <p id="nerr" class="err" role="alert"></p>
-    <button class="btn" type="button" id="ngo">नया काम शुरू करें</button>
-  </div>
-
   <form class="composer" id="form">
     <div id="attach"></div>
-    <textarea id="text" rows="1" placeholder="Reply to the AI…" autocomplete="off" aria-label="Reply"></textarea>
+    <textarea id="text" rows="1" placeholder="Reply to the AI…" autocomplete="off" aria-label="Message"></textarea>
     <div class="tools">
       <button class="round" type="button" id="plus" title="फ़ाइल, फ़ोटो या कैमरा" aria-label="Add">+</button>
       <select id="aichat" aria-label="AI"><option value="chat">AI चैट (GPT 5.6 Sol)</option><option value="claude">Claude (Haiku 5.5)</option></select>
@@ -233,10 +183,10 @@ const $ = s => document.querySelector(s);
 const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) });
 
 let chosenAI = 'chat';
-let lastUrl = '';
 let attached = [];
 let mobile = '';
-const PAGES = ['phone', 'notify', 'otp', 'chatstart', 'task', 'chat'];
+let running = false;                 // is a task running now (from the server)
+const PAGES = ['phone', 'notify', 'otp', 'chat'];
 
 let es = null;
 function show() {
@@ -247,7 +197,7 @@ function show() {
 }
 addEventListener('hashchange', show);
 
-// ---- Account: mobile number, notifications, OTP (all can be skipped) ----
+// ---- Account: mobile number, notifications, OTP. All can be skipped, and every way goes to the chat ----
 $('#pnext').addEventListener('click', () => {
   const v = $('#mobile').value.trim();
   $('#perr').textContent = '';
@@ -255,7 +205,7 @@ $('#pnext').addEventListener('click', () => {
   mobile = v;
   location.hash = 'notify';
 });
-$('#pskip').addEventListener('click', () => { location.hash = 'chatstart'; });
+$('#pskip').addEventListener('click', () => { location.hash = 'chat'; });
 $('#nallow').addEventListener('click', async () => {
   try { if ('Notification' in window) await Notification.requestPermission(); } catch (e) {}
   location.hash = 'otp';
@@ -275,53 +225,42 @@ $('#otpgo').addEventListener('click', async () => {
   if (!/^[0-9]{6}$/.test(code)) { $('#oerr').textContent = '6 अंकों का OTP लिखिए।'; return; }
   try {
     const r = await post('/api/otp/verify', { mobile, code });
-    if (r.ok) { location.hash = 'chatstart'; return; }
+    if (r.ok) { location.hash = 'chat'; return; }
     $('#oerr').textContent = (await r.json()).error || 'OTP सही नहीं है।';
   } catch (e) {
     $('#oerr').textContent = 'OTP जाँच नहीं हो सकी। Skip करके आगे बढ़िए।';
   }
 });
-$('#oskip').addEventListener('click', () => { location.hash = 'chatstart'; });
+$('#oskip').addEventListener('click', () => { location.hash = 'chat'; });
 
-// AI चैट start: the AI picked here starts the task
-$('#cback').addEventListener('click', () => { location.hash = ''; });
-$('#cgo').addEventListener('click', async () => {
-  const task = $('#cjob').value.trim(), cerr = $('#cerr');
-  cerr.textContent = '';
-  if (!task) { cerr.textContent = 'पहले बताइए क्या करवाना है।'; return; }
-  chosenAI = $('#aistart').value;
-  if (chosenAI === 'claude') { $('#job').value = task; location.hash = 'task'; return; }
-  const r = await post('/api/task', { url: '', task, how: '', step_by_step: false, steps: '', browser: 'playwright', ai: 'chat' });
-  if (r.ok) { lastUrl = ''; resetLog(); $('#cjob').value = ''; $('#aichat').value = 'chat'; location.hash = 'chat'; }
-  else { cerr.textContent = (await r.json()).error || 'Could not start.'; }
-});
+// ---- The + sheet ----
+function openSheet() { $('#sheet').hidden = false; $('#sheetbg').hidden = false; }
+function closeSheet() { $('#sheet').hidden = true; $('#sheetbg').hidden = true; }
+$('#plus').addEventListener('click', openSheet);
+$('#sheetbg').addEventListener('click', closeSheet);
+$('#sheetx').addEventListener('click', closeSheet);
+$('#tcam').addEventListener('click', () => { closeSheet(); $('#fileCam').click(); });
+$('#tphoto').addEventListener('click', () => { closeSheet(); $('#filePhoto').click(); });
+$('#tfile').addEventListener('click', () => { closeSheet(); $('#fileAny').click(); });
 
-// Task page (Claude)
-const st = $('#status'), go = $('#go'), err = $('#err');
-async function check() {
-  const b = document.querySelector('input[name=browser]:checked');
-  if (!b) return;
-  st.hidden = false; st.className = 'pill'; st.textContent = 'Checking…'; go.disabled = true;
-  const r = await (await fetch('/api/check?browser=' + b.value)).json();
-  st.className = 'pill ' + (!r.exists ? 'no' : r.status === 'Live' ? 'live' : 'busy');
-  st.textContent = !r.exists ? 'Not found on server' + (r.detail ? ': ' + r.detail : '')
-    : 'Found on server · ' + r.status + (r.status === 'Busy' ? ' (one task at a time)' : '');
-  go.disabled = !(r.exists && r.status === 'Live');
+async function takeFiles(input) {
+  for (const f of input.files) {
+    if (f.size > 8 * 1024 * 1024) { $('#attach').textContent = f.name + ': 8 MB से बड़ी है।'; continue; }
+    const data = await new Promise(res => { const rd = new FileReader(); rd.onload = () => res(rd.result.split(',')[1]); rd.readAsDataURL(f); });
+    const r = await post('/api/upload', { name: f.name, mime: f.type, data });
+    const j = await r.json();
+    if (r.ok) attached.push({ id: j.id, name: j.name });
+    else $('#attach').textContent = f.name + ': ' + (j.error || 'upload failed');
+  }
+  input.value = '';
+  showAttached();
 }
-document.querySelectorAll('input[name=browser]').forEach(i => i.addEventListener('change', check));
-$('#sbs').addEventListener('change', () => { $('#stepsbox').hidden = !$('#sbs').checked; });
-go.addEventListener('click', async () => {
-  err.textContent = '';
-  const url = $('#url').value.trim(), task = $('#job').value.trim();
-  if (!url || !task) { err.textContent = 'Enter a URL and what should be done.'; return; }
-  const sbs = $('#sbs').checked, steps = $('#steps').value.trim();
-  if (sbs && !steps) { err.textContent = 'Write the steps, or untick Step by step.'; return; }
-  const r = await post('/api/task', { url, task, how: $('#how').value.trim(), step_by_step: sbs, steps: sbs ? steps : '',
-    browser: document.querySelector('input[name=browser]:checked').value, ai: 'claude' });
-  if (r.ok) { lastUrl = url; chosenAI = 'claude'; resetLog(); $('#aichat').value = 'claude'; location.hash = 'chat'; }
-  else { err.textContent = (await r.json()).error || 'Could not start.'; check(); }
-});
+['fileAny', 'filePhoto', 'fileCam'].forEach(id => $('#' + id).addEventListener('change', e => takeFiles(e.target)));
+function showAttached() {
+  $('#attach').textContent = attached.length ? '📎 ' + attached.map(a => a.name).join(', ') : '';
+}
 
+// ---- Model choice in the chat ----
 $('#aichat').addEventListener('change', async () => {
   chosenAI = $('#aichat').value;
   await post('/api/model', { ai: chosenAI });
@@ -416,7 +355,12 @@ function renderLive(m) {
   (m.steps || []).forEach(s => { const li = document.createElement('li'); li.textContent = s; ol.appendChild(li); });
 }
 
-function resetLog() { $('#log').innerHTML = ''; if (es) { es.close(); es = null; } }
+// ---- Chat log ----
+function addLocal(role, text) {
+  const d = document.createElement('div');
+  d.className = 'msg ' + role; d.textContent = text;
+  $('#log').appendChild(d); $('#log').scrollTop = $('#log').scrollHeight;
+}
 
 function listen() {
   const log = $('#log');
@@ -428,44 +372,50 @@ function listen() {
     const m = JSON.parse(e.data);
     if (m.role === 'status') { renderLive(m); return; }
     if (m.role === 'state') {
-      $('#newjob').hidden = !!m.running;
+      running = !!m.running;
       showAsk(m.ask || null);
       return;
     }
-    const d = document.createElement('div');
-    d.className = 'msg ' + m.role; d.textContent = m.text;
-    log.appendChild(d); log.scrollTop = log.scrollHeight;
+    addLocal(m.role, m.text);
   };
 }
 
-// ---- Files and voice ----
-// The + opens the sheet; a tile opens its picker and the sheet closes
-function openSheet() { $('#sheet').hidden = false; $('#sheetbg').hidden = false; }
-function closeSheet() { $('#sheet').hidden = true; $('#sheetbg').hidden = true; }
-$('#plus').addEventListener('click', openSheet);
-$('#sheetbg').addEventListener('click', closeSheet);
-$('#sheetx').addEventListener('click', closeSheet);
-$('#tcam').addEventListener('click', () => { closeSheet(); $('#fileCam').click(); });
-$('#tphoto').addEventListener('click', () => { closeSheet(); $('#filePhoto').click(); });
-$('#tfile').addEventListener('click', () => { closeSheet(); $('#fileAny').click(); });
-
-async function takeFiles(input) {
-  for (const f of input.files) {
-    if (f.size > 8 * 1024 * 1024) { $('#attach').textContent = f.name + ': 8 MB से बड़ी है।'; continue; }
-    const data = await new Promise(res => { const rd = new FileReader(); rd.onload = () => res(rd.result.split(',')[1]); rd.readAsDataURL(f); });
-    const r = await post('/api/upload', { name: f.name, mime: f.type, data });
-    const j = await r.json();
-    if (r.ok) attached.push({ id: j.id, name: j.name });
-    else $('#attach').textContent = f.name + ': ' + (j.error || 'upload failed');
+// ---- Sending from the chat box ----
+// A reply while a task waits for an answer, or a new task when nothing runs.
+// A website address is taken from the text (for Claude one is needed; for the chat AI it is optional).
+$('#form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const t = $('#text').value.trim();
+  if (!t && !attached.length) return;
+  if (running) {
+    const ids = attached.map(a => a.id);
+    attached = []; showAttached();
+    $('#text').value = '';
+    await post('/api/reply', { text: t, files: ids });
+    return;
   }
-  input.value = '';
-  showAttached();
-}
-['fileAny', 'filePhoto', 'fileCam'].forEach(id => $('#' + id).addEventListener('change', e => takeFiles(e.target)));
-function showAttached() {
-  $('#attach').textContent = attached.length ? '📎 ' + attached.map(a => a.name).join(', ') : '';
-}
+  if (!t) { addLocal('ai', 'पहले बताइए क्या करवाना है।'); return; }
+  const found = (t.match(/https?:\/\/[^\s]+/) || [''])[0];
+  if (chosenAI === 'claude' && !found) {
+    addLocal('ai', 'Claude के लिए वेबसाइट का पता भी लिखिए (जैसे https://example.com)।');
+    return;
+  }
+  const r = await post('/api/task', { url: found, task: t, how: '', step_by_step: false, steps: '',
+    browser: 'playwright', ai: chosenAI });
+  if (r.ok) {
+    $('#text').value = '';
+    if (es) { es.close(); es = null; }
+    $('#log').innerHTML = '';
+    listen();                         // the new task's messages come in on the same chat page
+  } else {
+    addLocal('ai', (await r.json()).error || 'Could not start.');
+  }
+});
+$('#text').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#form').requestSubmit(); }
+});
 
+// ---- Voice ----
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (!SR) { $('#mic').hidden = true; }
 else {
@@ -487,34 +437,6 @@ else {
     rec.start();
   });
 }
-
-// New task typed right in the chat
-$('#ngo').addEventListener('click', async () => {
-  const task = $('#njob').value.trim(), nerr = $('#nerr');
-  nerr.textContent = '';
-  if (!task) { nerr.textContent = 'पहले नया काम लिखें।'; return; }
-  if (chosenAI !== 'chat' && !lastUrl) { nerr.textContent = 'Claude के लिए पहले वेबसाइट का पता दीजिए (Start → Claude)।'; return; }
-  const body = chosenAI === 'chat'
-    ? { url: '', task, how: '', step_by_step: false, steps: '', browser: 'playwright', ai: 'chat' }
-    : { url: lastUrl, task, how: '', step_by_step: false, steps: '', browser: 'playwright', ai: 'claude' };
-  const r = await post('/api/task', body);
-  if (r.ok) { $('#njob').value = ''; resetLog(); }
-  else { nerr.textContent = (await r.json()).error || 'Could not start.'; }
-});
-
-// Send: the text and the files go together
-$('#form').addEventListener('submit', async e => {
-  e.preventDefault();
-  const t = $('#text').value.trim();
-  if (!t && !attached.length) return;
-  const ids = attached.map(a => a.id);
-  attached = []; showAttached();
-  $('#text').value = '';
-  await post('/api/reply', { text: t, files: ids });
-});
-$('#text').addEventListener('keydown', e => {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#form').requestSubmit(); }
-});
 
 show();
 </script>
