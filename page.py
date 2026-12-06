@@ -88,9 +88,9 @@ textarea{min-height:76px;resize:vertical}
 .drawer h3{margin:4px 6px 14px;font-size:1.3rem}
 .drawer .sec{color:var(--muted);font-size:.9rem;margin:6px 6px 8px}
 #chatlist{flex:1;overflow-y:auto;display:grid;gap:6px;align-content:start}
-.chatitem{display:flex;justify-content:space-between;gap:10px;align-items:center;background:var(--field);border:1px solid var(--line);border-radius:12px;padding:12px;color:var(--ink);font:500 .98rem system-ui,sans-serif;cursor:pointer;text-align:left;width:100%}
+.chatitem{display:flex;justify-content:flex-start;gap:10px;align-items:center;background:var(--field);border:1px solid var(--line);border-radius:12px;padding:12px;color:var(--ink);font:500 .98rem system-ui,sans-serif;cursor:pointer;text-align:left;width:100%;min-width:0}
 .chatitem:hover{border-color:var(--blue)}
-.ctitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.ctitle{flex:1 1 auto;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;text-align:left}
 .cdate{color:var(--muted);font-size:.8rem;flex:none}
 #newchat{margin-top:12px;width:100%}
 </style></head>
@@ -393,13 +393,18 @@ let baseMsgs = [];         // the messages of earlier tasks in this same chat
 let viewOnly = null;       // id of an old chat on screen (not live)
 let fresh = false;         // a new chat is on screen: nothing is listened to until a task starts
 
+// The short name of a chat in the menu: its first message, at most 30 letters
+function shortTitle(all) {
+  const first = ((all.find(m => m.role === 'user') || all[0]).text || '').split('\n')[0].trim();
+  return first.length > 30 ? first.slice(0, 30) + '…' : first;
+}
+
 function saveCur() {
   const all = baseMsgs.concat(curMsgs);
   if (!all.length) return;
   if (!curId) curId = String(Date.now());
-  const first = (all.find(m => m.role === 'user') || all[0]).text.split('\n')[0].slice(0, 40);
   const chats = loadChats().filter(c => c.id !== curId);
-  chats.unshift({ id: curId, title: first, ts: Date.now(), msgs: all.slice(-300) });
+  chats.unshift({ id: curId, title: shortTitle(all), ts: Date.now(), msgs: all.slice(-300) });
   saveChats(chats);
 }
 
