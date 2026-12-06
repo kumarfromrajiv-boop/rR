@@ -1,5 +1,5 @@
 # Part 2: talks to AI (aicredits.in) and sends the answer to the part the AI names.
-# One API key, two AIs: the user picks the AI, and the message goes to that model only.
+# Two API keys: one for Claude, one for AI चैट. The user picks the AI, and the message goes to that AI's model with that AI's key.
 import asyncio
 import json
 import os
@@ -11,9 +11,10 @@ import part3_worker as part3
 import part8_files as part8
 
 BASE = os.getenv("AI_BASE_URL") or "https://api.aicredits.in/v1"
-MODEL = os.getenv("AI_MODEL") or "claude-haiku-5.5"                  # the Claude choice
-MODEL_CHAT = os.getenv("AI_MODEL_CHAT") or "openai/gpt-5.6-sol"      # the AI चैट choice (GPT 5.6 Sol)
+MODEL = os.getenv("AI_MODEL") or "claude-haiku-5.5"                  # Claude (Haiku 5.5)
+MODEL_CHAT = os.getenv("AI_MODEL_CHAT") or "openai/gpt-5.6-sol"      # AI चैट (GPT 5.6 Sol)
 AI_MODELS = {"claude": MODEL, "chat": MODEL_CHAT}                    # only these two models are ever sent
+AI_KEY_NAMES = {"claude": "AI_API_KEY_CLAUDE", "chat": "AI_API_KEY_CHAT"}   # the key of each AI, set in Render
 _job = None                                                          # the task that is running now
 
 SYSTEM = """You operate a real web browser on a server to finish the user's task.
@@ -89,9 +90,23 @@ WATCH_EVERY = 3.0       # seconds between two looks
 ACTION_KEY = {"goto": "open", "click": "click", "type": "type", "press": "press", "scroll": "scroll"}
 
 
+def chosen_ai() -> str:
+    """The AI the user picked for the running task: 'claude' or 'chat'."""
+    return (_job or {}).get("ai") if (_job or {}).get("ai") in AI_MODELS else "claude"
+
+
 def chosen_model() -> str:
-    """The model the user picked for the running task (it can be changed in the chat)."""
-    return AI_MODELS.get((_job or {}).get("ai"), MODEL)
+    """The model of the AI the user picked (it can be changed in the chat)."""
+    return AI_MODELS[chosen_ai()]
+
+
+def key_for_chosen() -> str:
+    """The API key of the AI the user picked: Claude uses AI_API_KEY_CLAUDE, AI चैट uses AI_API_KEY_CHAT."""
+    name = AI_KEY_NAMES[chosen_ai()]
+    key = os.getenv(name) or ""
+    if not key:
+        raise RuntimeError(f"{name} is not set in the server settings")
+    return key
 
 
 async def ask(messages: list[dict]) -> str:
@@ -100,7 +115,7 @@ async def ask(messages: list[dict]) -> str:
             BASE + "/chat/completions",
             headers={
                 "Content-Type": "application/json",
-                "Authorization": "Bearer " + str(os.getenv("AI_API_KEY")),
+                "Authorization": "Bearer " + key_for_chosen(),
             },
             json={"model": chosen_model(), "messages": messages, "max_tokens": 1000},
         )
@@ -221,7 +236,7 @@ async def handle_plan(job: dict, hub, msgs: list, T: dict) -> None:
 
 async def run(job: dict, hub) -> None:
     global _job
-    _job = job                                              # chosen_model() reads the AI picked for this task
+    _job = job                                              # the AI picked for this task decides the model and the key
     T = MSG[lang_of(job)]
     steps = split_steps(job.get("steps")) if job.get("step_by_step") else []   # only when the user chose Step by step
     steps_text = "\n".join(f"{i}. {t}" for i, t in enumerate(steps, 1)) or "-"
