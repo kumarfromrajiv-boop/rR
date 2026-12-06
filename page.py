@@ -98,6 +98,17 @@ textarea{min-height:76px;resize:vertical}
 .nfull{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--field);border:1px solid var(--line);border-radius:12px;padding:12px}
 .nreply{margin-top:6px;padding:8px 10px;border-left:2px solid var(--blue);color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
 .ntime{color:var(--muted);font-size:.8rem}
+
+/* Live progress: the current step, shown above the chat box. Tap it to see all steps so far. */
+.progress{display:flex;gap:10px;align-items:center;width:calc(100% - 24px);margin:4px 12px 0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;color:var(--muted);font:inherit;text-align:left;cursor:pointer}
+.pdot{width:8px;height:8px;border-radius:50%;background:var(--warn);flex:none}
+#pnow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.parrow{color:var(--muted);flex:none}
+.sumlist{display:grid;gap:14px;max-height:60vh;overflow-y:auto}
+.sumitem{display:flex;gap:12px;align-items:flex-start;color:var(--muted)}
+.sumitem .d{width:8px;height:8px;border-radius:50%;background:var(--line);margin-top:8px;flex:none}
+.sumitem.cur{color:var(--ink)}
+.sumitem.cur .d{background:var(--warn)}
 </style></head>
 <body>
 
@@ -158,6 +169,13 @@ textarea{min-height:76px;resize:vertical}
   </div>
 </div>
 
+<!-- Summary: what was done so far and what is happening now (opened from the progress line) -->
+<div id="sumbg" class="sheetbg" hidden></div>
+<div id="sum" class="sheet" hidden role="dialog" aria-label="Summary">
+  <div class="sheethead"><span>Summary</span><button class="sheetx" id="sumx" type="button" aria-label="Close">✕</button></div>
+  <div id="sumlist" class="sumlist"></div>
+</div>
+
 <!-- Notifications: the list, and one notification with a text-only reply -->
 <div id="notebg" class="drawerbg" hidden></div>
 <aside id="notepanel" class="drawer right" hidden aria-label="नोटिफिकेशन">
@@ -190,6 +208,10 @@ textarea{min-height:76px;resize:vertical}
     <button class="round bell" type="button" id="bell" aria-label="Notifications" title="नोटिफिकेशन">🔔<span id="bdot" class="dot" hidden></span></button>
   </div>
   <div id="log" aria-live="polite"></div>
+
+  <button class="progress" type="button" id="progress" hidden aria-label="अब तक के काम और अभी का कदम">
+    <span class="pdot"></span><span id="pnow">…</span><span class="parrow">›</span>
+  </button>
 
   <!-- The question box: shown when the AI asks the user something -->
   <div id="askcard" class="askcard" hidden>
@@ -531,9 +553,10 @@ function listen() {
   es.onopen = () => { curMsgs = []; renderMsgs(baseMsgs); };
   es.onmessage = e => {
     const m = JSON.parse(e.data);
-    if (m.role === 'status') return;          // the status box is not shown
+    if (m.role === 'status') { liveStatus = m; renderProgress(); return; }   // the current step and all steps so far
     if (m.role === 'state') {
       running = !!m.running;
+      renderProgress();
       showAsk(m.ask || null);
       return;
     }
@@ -544,7 +567,46 @@ function listen() {
   };
 }
 
-function stopListening() { if (es) { es.close(); es = null; } running = false; showAsk(null); }
+// ---- Live progress: the current step, shown above the chat box. Tap it to see all steps so far. ----
+let liveStatus = { running: false, now: '', steps: [] };
+
+function renderProgress() {
+  const on = !!liveStatus.running && running && !viewOnly && !fresh;
+  $('#progress').hidden = !on;
+  if (!on) { closeSummary(); return; }
+  $('#pnow').textContent = liveStatus.now || 'शुरू हो रहा है…';
+  if (!$('#sum').hidden) renderSummary();
+}
+
+function renderSummary() {
+  const list = $('#sumlist');
+  list.innerHTML = '';
+  const steps = liveStatus.steps || [];
+  if (!steps.length) {
+    const p = document.createElement('p'); p.className = 'hint';
+    p.textContent = 'अभी कोई कदम नहीं।';
+    list.appendChild(p); return;
+  }
+  steps.forEach((s, i) => {
+    const cur = liveStatus.running && i === steps.length - 1;   // the last step is the one happening now
+    const row = document.createElement('div');
+    row.className = 'sumitem' + (cur ? ' cur' : '');
+    const d = document.createElement('span'); d.className = 'd';
+    const t = document.createElement('span'); t.textContent = s;
+    row.appendChild(d); row.appendChild(t);
+    list.appendChild(row);
+  });
+}
+
+function openSummary() { renderSummary(); $('#sum').hidden = false; $('#sumbg').hidden = false; }
+function closeSummary() { $('#sum').hidden = true; $('#sumbg').hidden = true; }
+
+function stopListening() {
+  if (es) { es.close(); es = null; }
+  running = false; showAsk(null);
+  liveStatus = { running: false, now: '', steps: [] };
+  renderProgress();
+}
 
 // ---- Side menu ----
 function openDrawer() { renderChatList(); $('#drawer').hidden = false; $('#drawerbg').hidden = false; }
@@ -646,6 +708,10 @@ $('#form').addEventListener('submit', async e => {
 $('#text').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#form').requestSubmit(); }
 });
+
+$('#progress').addEventListener('click', openSummary);
+$('#sumbg').addEventListener('click', closeSummary);
+$('#sumx').addEventListener('click', closeSummary);
 
 // ---- Voice ----
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
