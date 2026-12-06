@@ -79,6 +79,20 @@ textarea{min-height:76px;resize:vertical}
 .tile{background:var(--field);border:1px solid var(--line);border-radius:18px;padding:16px 8px 14px;display:grid;justify-items:center;gap:10px;cursor:pointer;color:var(--ink);font:500 .95rem system-ui,sans-serif}
 .tile:active{filter:brightness(1.2)}
 .tile .ic{width:56px;height:56px;border-radius:50%;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:1.6rem}
+
+/* Chat header and side menu (old chats + New chat) */
+.chathead{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+#ctitle{font-weight:600;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.drawerbg{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:30}
+.drawer{position:fixed;top:0;bottom:0;left:0;width:min(82vw,320px);background:var(--panel);border-right:1px solid var(--line);z-index:31;display:flex;flex-direction:column;padding:18px 14px 18px}
+.drawer h3{margin:4px 6px 14px;font-size:1.3rem}
+.drawer .sec{color:var(--muted);font-size:.9rem;margin:6px 6px 8px}
+#chatlist{flex:1;overflow-y:auto;display:grid;gap:6px;align-content:start}
+.chatitem{display:flex;justify-content:space-between;gap:10px;align-items:center;background:var(--field);border:1px solid var(--line);border-radius:12px;padding:12px;color:var(--ink);font:500 .98rem system-ui,sans-serif;cursor:pointer;text-align:left;width:100%}
+.chatitem:hover{border-color:var(--blue)}
+.ctitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cdate{color:var(--muted);font-size:.8rem;flex:none}
+#newchat{margin-top:12px;width:100%}
 </style></head>
 <body>
 
@@ -139,8 +153,21 @@ textarea{min-height:76px;resize:vertical}
   </div>
 </div>
 
+<!-- Side menu: old chats, and New chat at the bottom -->
+<div id="drawerbg" class="drawerbg" hidden></div>
+<aside id="drawer" class="drawer" hidden aria-label="Menu">
+  <h3>AI Browser</h3>
+  <div class="sec">Chats</div>
+  <div id="chatlist"></div>
+  <button class="btn" type="button" id="newchat">+ New chat</button>
+</aside>
+
 <!-- Chat: opens after the account step (created or skipped). Empty until the user types -->
 <main id="chat" hidden>
+  <div class="chathead">
+    <button class="round" type="button" id="menubtn" aria-label="Menu" title="मेन्यू">☰</button>
+    <span id="ctitle">AI Browser</span>
+  </div>
   <div id="live" class="live" hidden>
     <div><b>काम:</b> <span id="ltask"></span></div>
     <div><b>अभी:</b> <span id="lnow">—</span></div>
@@ -193,7 +220,7 @@ function show() {
   const p = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'welcome';
   ['welcome', ...PAGES].forEach(n => { $('#' + n).hidden = n !== p; });
   if (p === 'otp') { $('#onum').textContent = mobile || '—'; $('#otpbox').hidden = true; $('#oerr').textContent = ''; }
-  if (p === 'chat' && !es) listen();
+  if (p === 'chat' && !es && !fresh && !viewOnly) listen();
 }
 addEventListener('hashchange', show);
 
@@ -355,19 +382,41 @@ function renderLive(m) {
   (m.steps || []).forEach(s => { const li = document.createElement('li'); li.textContent = s; ol.appendChild(li); });
 }
 
-// ---- Chat log ----
+// ---- Old chats: kept on this phone (localStorage), one record per chat ----
+const CHATS_KEY = 'aib_chats';
+function loadChats() { try { return JSON.parse(localStorage.getItem(CHATS_KEY) || '[]'); } catch (e) { return []; } }
+function saveChats(a) { try { localStorage.setItem(CHATS_KEY, JSON.stringify(a.slice(0, 50))); } catch (e) {} }
+
+let curId = null;          // the chat that the server is showing now (null = none yet)
+let curMsgs = [];          // its messages, as the server sent them
+let viewOnly = null;       // id of an old chat on screen (not live)
+let fresh = false;         // a new chat is on screen: nothing is listened to until a task starts
+
+function saveCur() {
+  if (!curMsgs.length) return;
+  if (!curId) curId = String(Date.now());
+  const first = (curMsgs.find(m => m.role === 'user') || curMsgs[0]).text.split('\n')[0].slice(0, 40);
+  const chats = loadChats().filter(c => c.id !== curId);
+  chats.unshift({ id: curId, title: first, ts: Date.now(), msgs: curMsgs.slice(-300) });
+  saveChats(chats);
+}
+
+// Shows a notice only on the screen (not saved)
 function addLocal(role, text) {
   const d = document.createElement('div');
   d.className = 'msg ' + role; d.textContent = text;
   $('#log').appendChild(d); $('#log').scrollTop = $('#log').scrollHeight;
 }
+function renderMsgs(list) {
+  $('#log').innerHTML = '';
+  list.forEach(m => addLocal(m.role, m.text));
+}
 
 function listen() {
-  const log = $('#log');
   if (es) es.close();
   es = new EventSource('/api/events');
   // The server sends the whole history again on every (re)connect, so start from an empty log each time.
-  es.onopen = () => { log.innerHTML = ''; };
+  es.onopen = () => { curMsgs = []; $('#log').innerHTML = ''; };
   es.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.role === 'status') { renderLive(m); return; }
@@ -376,13 +425,76 @@ function listen() {
       showAsk(m.ask || null);
       return;
     }
+    curMsgs.push({ role: m.role, text: m.text });
     addLocal(m.role, m.text);
+    saveCur();
   };
 }
+
+function stopListening() { if (es) { es.close(); es = null; } running = false; showAsk(null); }
+
+// ---- Side menu ----
+function openDrawer() { renderChatList(); $('#drawer').hidden = false; $('#drawerbg').hidden = false; }
+function closeDrawer() { $('#drawer').hidden = true; $('#drawerbg').hidden = true; }
+$('#menubtn').addEventListener('click', openDrawer);
+$('#drawerbg').addEventListener('click', closeDrawer);
+
+function renderChatList() {
+  const list = $('#chatlist');
+  list.innerHTML = '';
+  const chats = loadChats();
+  if (!chats.length) {
+    const p = document.createElement('p'); p.className = 'hint';
+    p.textContent = 'अभी कोई पुराना चैट नहीं है।';
+    list.appendChild(p); return;
+  }
+  chats.forEach(c => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chatitem';
+    const t = document.createElement('span'); t.className = 'ctitle'; t.textContent = c.title || 'चैट';
+    const d = document.createElement('span'); d.className = 'cdate';
+    d.textContent = new Date(c.ts).toLocaleDateString('hi-IN', { day: 'numeric', month: 'short' });
+    b.appendChild(t); b.appendChild(d);
+    b.addEventListener('click', () => viewChat(c.id));
+    list.appendChild(b);
+  });
+}
+
+// An old chat: shows its messages. Writing in it starts a new task (the old chat stays as it was).
+function viewChat(id) {
+  if (running) { closeDrawer(); addLocal('ai', 'काम चल रहा है। खत्म होने के बाद दूसरा चैट खोलिए।'); return; }
+  const c = loadChats().find(x => x.id === id);
+  if (!c) return;
+  stopListening();
+  viewOnly = id; fresh = true; curId = null; curMsgs = [];
+  $('#ctitle').textContent = c.title || 'चैट';
+  renderMsgs(c.msgs);
+  closeDrawer();
+}
+
+// A new chat: an empty screen. The server's old messages are not shown.
+function newChat() {
+  if (running) { closeDrawer(); addLocal('ai', 'काम चल रहा है। खत्म होने के बाद नया चैट शुरू कीजिए।'); return; }
+  stopListening();
+  viewOnly = null; fresh = true; curId = null; curMsgs = [];
+  $('#ctitle').textContent = 'AI Browser';
+  $('#log').innerHTML = '';
+  closeDrawer();
+  location.hash = 'chat';
+}
+$('#newchat').addEventListener('click', newChat);
 
 // ---- Sending from the chat box ----
 // A reply while a task waits for an answer, or a new task when nothing runs.
 // A website address is taken from the text (for Claude one is needed; for the chat AI it is optional).
+function taskStarted() {
+  $('#text').value = '';
+  viewOnly = null; fresh = false; curId = null; curMsgs = [];
+  $('#ctitle').textContent = 'AI Browser';
+  showAsk(null);
+  listen();                            // the new task's messages come in on this chat page
+}
+
 $('#form').addEventListener('submit', async e => {
   e.preventDefault();
   const t = $('#text').value.trim();
@@ -396,20 +508,10 @@ $('#form').addEventListener('submit', async e => {
   }
   if (!t) { addLocal('ai', 'पहले बताइए क्या करवाना है।'); return; }
   const found = (t.match(/https?:\/\/[^\s]+/) || [''])[0];
-  if (chosenAI === 'claude' && !found) {
-    addLocal('ai', 'Claude के लिए वेबसाइट का पता भी लिखिए (जैसे https://example.com)।');
-    return;
-  }
   const r = await post('/api/task', { url: found, task: t, how: '', step_by_step: false, steps: '',
     browser: 'playwright', ai: chosenAI });
-  if (r.ok) {
-    $('#text').value = '';
-    if (es) { es.close(); es = null; }
-    $('#log').innerHTML = '';
-    listen();                         // the new task's messages come in on the same chat page
-  } else {
-    addLocal('ai', (await r.json()).error || 'Could not start.');
-  }
+  if (r.ok) taskStarted();
+  else addLocal('ai', (await r.json()).error || 'Could not start.');
 });
 $('#text').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#form').requestSubmit(); }
