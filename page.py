@@ -37,11 +37,6 @@ textarea{min-height:76px;resize:vertical}
 
 /* Page 2: Chat. Starts empty: type in the box at the bottom (the keyboard opens) */
 #chat{display:flex;flex-direction:column;height:100%;max-width:760px;margin:0 auto}
-.live{margin:12px 16px 0;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:10px 14px;font-size:.92rem}
-.live b{color:var(--blue2)}
-.live details{margin-top:6px}
-.live summary{cursor:pointer;color:var(--muted)}
-.live ol{margin:6px 0 0;padding-left:20px;max-height:40vh;overflow:auto;color:var(--muted)}
 #log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
 .msg{max-width:82%;padding:10px 14px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere}
 .msg.user{align-self:flex-start;background:var(--userbg);border:1px solid var(--line);border-bottom-left-radius:4px}
@@ -93,6 +88,16 @@ textarea{min-height:76px;resize:vertical}
 .ctitle{flex:1 1 auto;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;text-align:left}
 .cdate{color:var(--muted);font-size:.8rem;flex:none}
 #newchat{margin-top:12px;width:100%}
+.bell{position:relative;margin-left:auto}
+.dot{position:absolute;top:7px;right:7px;width:10px;height:10px;border-radius:50%;background:var(--bad);border:2px solid var(--bg)}
+.drawer.right{left:auto;right:0;border-left:1px solid var(--line);border-right:0}
+.nlist{flex:1;overflow-y:auto;display:grid;gap:6px;align-content:start}
+.nitem{display:flex;justify-content:space-between;gap:10px;align-items:center;background:var(--field);border:1px solid var(--line);border-radius:12px;padding:12px;color:var(--ink);font:500 .98rem system-ui,sans-serif;cursor:pointer;text-align:left;width:100%;min-width:0}
+.nitem.unread{border-color:var(--blue)}
+.nitem:hover{border-color:var(--blue)}
+.nfull{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--field);border:1px solid var(--line);border-radius:12px;padding:12px}
+.nreply{margin-top:6px;padding:8px 10px;border-left:2px solid var(--blue);color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+.ntime{color:var(--muted);font-size:.8rem}
 </style></head>
 <body>
 
@@ -153,6 +158,21 @@ textarea{min-height:76px;resize:vertical}
   </div>
 </div>
 
+<!-- Notifications: the list, and one notification with a text-only reply -->
+<div id="notebg" class="drawerbg" hidden></div>
+<aside id="notepanel" class="drawer right" hidden aria-label="नोटिफिकेशन">
+  <div class="sheethead"><span id="notetitle">नोटिफिकेशन</span><button class="sheetx" id="notex" type="button" aria-label="Close">✕</button></div>
+  <div id="notelist" class="nlist"></div>
+  <div id="notedetail" hidden style="display:grid;gap:10px;overflow-y:auto">
+    <button class="btn alt" type="button" id="noteback" style="justify-self:start">← वापस</button>
+    <div id="notefull" class="nfull"></div>
+    <div id="notereplies"></div>
+    <textarea id="nreply" placeholder="जवाब लिखें…" aria-label="Reply"></textarea>
+    <p id="nerr" class="err" role="alert"></p>
+    <button class="btn" type="button" id="nsend">भेजें</button>
+  </div>
+</aside>
+
 <!-- Side menu: old chats, and New chat at the bottom -->
 <div id="drawerbg" class="drawerbg" hidden></div>
 <aside id="drawer" class="drawer" hidden aria-label="Menu">
@@ -167,11 +187,7 @@ textarea{min-height:76px;resize:vertical}
   <div class="chathead">
     <button class="round" type="button" id="menubtn" aria-label="Menu" title="मेन्यू">☰</button>
     <span id="ctitle">AI Browser</span>
-  </div>
-  <div id="live" class="live" hidden>
-    <div><b>काम:</b> <span id="ltask"></span></div>
-    <div><b>अभी:</b> <span id="lnow">—</span></div>
-    <details><summary>पूरा ब्यौरा</summary><ol id="lsteps"></ol></details>
+    <button class="round bell" type="button" id="bell" aria-label="Notifications" title="नोटिफिकेशन">🔔<span id="bdot" class="dot" hidden></span></button>
   </div>
   <div id="log" aria-live="polite"></div>
 
@@ -372,22 +388,12 @@ $('#askskip').addEventListener('click', async () => {
   await post('/api/reply', { text: '(user skipped the questions)' });
 });
 
-// ---- Live status ----
-function renderLive(m) {
-  $('#live').hidden = !m.task;
-  $('#ltask').textContent = m.task || '';
-  $('#lnow').textContent = m.running ? (m.now || 'शुरू हो रहा है…') : 'काम खत्म';
-  const ol = $('#lsteps');
-  ol.innerHTML = '';
-  (m.steps || []).forEach(s => { const li = document.createElement('li'); li.textContent = s; ol.appendChild(li); });
-}
-
 // ---- Old chats: kept on this phone (localStorage), one record per chat ----
 const CHATS_KEY = 'aib_chats';
 function loadChats() { try { return JSON.parse(localStorage.getItem(CHATS_KEY) || '[]'); } catch (e) { return []; } }
 function saveChats(a) { try { localStorage.setItem(CHATS_KEY, JSON.stringify(a.slice(0, 50))); } catch (e) {} }
 
-let curId = null;          // the chat that is on screen and live (null = none yet)
+let curId = null;          // the chat that the server is showing now (null = none yet)
 let curMsgs = [];          // the messages of the task the server is running now
 let baseMsgs = [];         // the messages of earlier tasks in this same chat
 let viewOnly = null;       // id of an old chat on screen (not live)
@@ -422,6 +428,91 @@ function restoreCur() {
   cut = baseMsgs.length;
 }
 
+// ---- Notifications: every message the AI sends to this phone (questions too) ----
+const NOTES_KEY = 'aib_notes';
+function loadNotes() { try { return JSON.parse(localStorage.getItem(NOTES_KEY) || '[]'); } catch (e) { return []; } }
+function saveNotes(a) { try { localStorage.setItem(NOTES_KEY, JSON.stringify(a.slice(0, 100))); } catch (e) {} }
+
+function addNote(text) {
+  text = String(text || '').trim();
+  if (!text) return;
+  const notes = loadNotes();
+  if (notes.some(n => n.text === text && n.chat === curId)) return;   // the same message again after a reconnect
+  notes.unshift({ id: String(Date.now()) + Math.random().toString(36).slice(2, 6), chat: curId,
+    title: text.split('\n')[0].slice(0, 40), text, ts: Date.now(), read: false, replies: [] });
+  saveNotes(notes);
+  updateBell();
+}
+
+function updateBell() {
+  $('#bdot').hidden = !loadNotes().some(n => !n.read);
+}
+
+function openNotes() {
+  showNoteList();
+  $('#notepanel').hidden = false; $('#notebg').hidden = false;
+}
+function closeNotes() { $('#notepanel').hidden = true; $('#notebg').hidden = true; }
+
+function showNoteList() {
+  $('#notetitle').textContent = 'नोटिफिकेशन';
+  $('#notedetail').hidden = true;
+  $('#notelist').hidden = false;
+  const list = $('#notelist');
+  list.innerHTML = '';
+  const notes = loadNotes();
+  if (!notes.length) {
+    const p = document.createElement('p'); p.className = 'hint';
+    p.textContent = 'अभी कोई नोटिफिकेशन नहीं है।';
+    list.appendChild(p); return;
+  }
+  notes.forEach(n => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'nitem' + (n.read ? '' : ' unread');
+    const t = document.createElement('span'); t.className = 'ctitle'; t.textContent = n.title || 'संदेश';
+    const d = document.createElement('span'); d.className = 'ntime';
+    d.textContent = new Date(n.ts).toLocaleDateString('hi-IN', { day: 'numeric', month: 'short' });
+    b.appendChild(t); b.appendChild(d);
+    b.addEventListener('click', () => openNote(n.id));
+    list.appendChild(b);
+  });
+}
+
+// One notification: all of its text, and a text-only reply
+let openNoteId = null;
+function openNote(id) {
+  const notes = loadNotes();
+  const n = notes.find(x => x.id === id);
+  if (!n) return;
+  n.read = true; saveNotes(notes); updateBell();
+  openNoteId = id;
+  $('#notetitle').textContent = n.title || 'नोटिफिकेशन';
+  $('#notelist').hidden = true;
+  $('#notedetail').hidden = false;
+  $('#notefull').textContent = n.text;
+  const rs = $('#notereplies');
+  rs.innerHTML = '';
+  (n.replies || []).forEach(r => {
+    const d = document.createElement('div'); d.className = 'nreply'; d.textContent = r.text;
+    rs.appendChild(d);
+  });
+  $('#nreply').value = '';
+  $('#nerr').textContent = '';
+}
+
+// A reply to a notification: only text (no photos, files or videos)
+async function sendNoteReply() {
+  const t = $('#nreply').value.trim();
+  $('#nerr').textContent = '';
+  if (!t) { $('#nerr').textContent = 'पहले कुछ लिखिए।'; return; }
+  const notes = loadNotes();
+  const n = notes.find(x => x.id === openNoteId);
+  const r = await post('/api/reply', { text: t, files: [] });
+  if (!r.ok) { $('#nerr').textContent = 'भेजा नहीं जा सका।'; return; }
+  if (n) { (n.replies = n.replies || []).push({ text: t, ts: Date.now() }); saveNotes(notes); openNote(n.id); }
+  addLocal('user', t);
+}
+
 // Shows a notice only on the screen (not saved)
 function addLocal(role, text) {
   const d = document.createElement('div');
@@ -436,11 +527,11 @@ function renderMsgs(list) {
 function listen() {
   if (es) es.close();
   es = new EventSource('/api/events');
-  // The server sends the current task again on every (re)connect: show the earlier tasks of this chat first.
+  // The server sends the whole history again on every (re)connect, so start from an empty log each time.
   es.onopen = () => { curMsgs = []; renderMsgs(baseMsgs); };
   es.onmessage = e => {
     const m = JSON.parse(e.data);
-    if (m.role === 'status') { renderLive(m); return; }
+    if (m.role === 'status') return;          // the status box is not shown
     if (m.role === 'state') {
       running = !!m.running;
       showAsk(m.ask || null);
@@ -449,6 +540,7 @@ function listen() {
     curMsgs.push({ role: m.role, text: m.text });
     addLocal(m.role, m.text);
     saveCur();
+    if (m.role === 'ai') addNote(m.text);
   };
 }
 
@@ -481,7 +573,7 @@ function renderChatList() {
   });
 }
 
-// An old chat: shows its messages. Writing in it continues that same chat.
+// An old chat: shows its messages. Writing in it starts a new task (the old chat stays as it was).
 function viewChat(id) {
   if (running) { closeDrawer(); addLocal('ai', 'काम चल रहा है। खत्म होने के बाद दूसरा चैट खोलिए।'); return; }
   const c = loadChats().find(x => x.id === id);
@@ -505,6 +597,12 @@ function newChat() {
   location.hash = 'chat';
 }
 $('#newchat').addEventListener('click', newChat);
+$('#bell').addEventListener('click', openNotes);
+$('#notebg').addEventListener('click', closeNotes);
+$('#notex').addEventListener('click', closeNotes);
+$('#noteback').addEventListener('click', showNoteList);
+$('#nsend').addEventListener('click', sendNoteReply);
+updateBell();
 
 // ---- Sending from the chat box ----
 // A reply while a task waits for an answer, or a new task when nothing runs.
@@ -532,7 +630,7 @@ $('#form').addEventListener('submit', async e => {
   }
   if (!t) { addLocal('ai', 'पहले बताइए क्या करवाना है।'); return; }
   const found = (t.match(/https?:\/\/[^\s]+/) || [''])[0];
-  // Which chat this message belongs to: the chat on screen (with everything said in it), or the old chat on screen, or a new one after New chat
+  // Which chat this message belongs to: the chat on screen, or the old chat on screen, or a new one after New chat
   let target = { curId, baseMsgs: baseMsgs.concat(curMsgs) };
   if (viewOnly) {
     const c = loadChats().find(x => x.id === viewOnly);
