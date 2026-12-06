@@ -99,6 +99,11 @@ textarea{min-height:76px;resize:vertical}
 .nreply{margin-top:6px;padding:8px 10px;border-left:2px solid var(--blue);color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
 .ntime{color:var(--muted);font-size:.8rem}
 
+/* The whole chat of a notification, with the notification's message highlighted */
+#notechat{display:flex;flex-direction:column;gap:8px;max-height:45vh;overflow-y:auto;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--field)}
+#notechat .msg{max-width:90%}
+#notechat .msg.hl{outline:2px solid var(--warn);outline-offset:2px}
+
 /* Live progress: the current step, shown above the chat box. Tap it to see all steps so far. */
 .progress{display:flex;gap:10px;align-items:center;width:calc(100% - 24px);margin:4px 12px 0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;color:var(--muted);font:inherit;text-align:left;cursor:pointer}
 .pdot{width:8px;height:8px;border-radius:50%;background:var(--warn);flex:none}
@@ -176,7 +181,7 @@ textarea{min-height:76px;resize:vertical}
   <div id="sumlist" class="sumlist"></div>
 </div>
 
-<!-- Notifications: the list, and one notification with a text-only reply -->
+<!-- Notifications: the list, and one notification with its whole chat and a text-only reply -->
 <div id="notebg" class="drawerbg" hidden></div>
 <aside id="notepanel" class="drawer right" hidden aria-label="नोटिफिकेशन">
   <div class="sheethead"><span id="notetitle">नोटिफिकेशन</span><button class="sheetx" id="notex" type="button" aria-label="Close">✕</button></div>
@@ -184,6 +189,8 @@ textarea{min-height:76px;resize:vertical}
   <div id="notedetail" hidden style="display:grid;gap:10px;overflow-y:auto">
     <button class="btn alt" type="button" id="noteback" style="justify-self:start">← वापस</button>
     <div id="notefull" class="nfull"></div>
+    <p class="hint" style="margin:0">इस चैट की पूरी बातचीत:</p>
+    <div id="notechat"></div>
     <div id="notereplies"></div>
     <textarea id="nreply" placeholder="जवाब लिखें…" aria-label="Reply"></textarea>
     <p id="nerr" class="err" role="alert"></p>
@@ -500,7 +507,7 @@ function showNoteList() {
   });
 }
 
-// One notification: all of its text, and a text-only reply
+// One notification: its text, the whole chat it came from (with this message highlighted), and a text-only reply
 let openNoteId = null;
 function openNote(id) {
   const notes = loadNotes();
@@ -512,6 +519,26 @@ function openNote(id) {
   $('#notelist').hidden = true;
   $('#notedetail').hidden = false;
   $('#notefull').textContent = n.text;
+  // The whole chat this notification came from, so the earlier messages are there too
+  const box = $('#notechat');
+  box.innerHTML = '';
+  const c = n.chat ? loadChats().find(x => x.id === n.chat) : null;
+  if (!c) {
+    const p = document.createElement('p'); p.className = 'hint';
+    p.textContent = 'इस नोटिफिकेशन की पूरी चैट इस फ़ोन में नहीं मिली।';
+    box.appendChild(p);
+  } else {
+    let hl = null;
+    c.msgs.forEach(m => {
+      const d = document.createElement('div');
+      d.className = 'msg ' + m.role;
+      d.textContent = m.text;
+      if (!hl && m.role === 'ai' && m.text === n.text) { d.classList.add('hl'); hl = d; }
+      box.appendChild(d);
+    });
+    if (hl) box.scrollTop = Math.max(0, hl.offsetTop - box.offsetTop - 20);   // show the notification's message
+    else box.scrollTop = box.scrollHeight;
+  }
   const rs = $('#notereplies');
   rs.innerHTML = '';
   (n.replies || []).forEach(r => {
@@ -549,7 +576,7 @@ function renderMsgs(list) {
 function listen() {
   if (es) es.close();
   es = new EventSource('/api/events');
-  // The server sends the whole history again on every (re)connect, so start from an empty log each time.
+  // The server sends the current task again on every (re)connect: show the earlier tasks of this chat first.
   es.onopen = () => { curMsgs = []; renderMsgs(baseMsgs); };
   es.onmessage = e => {
     const m = JSON.parse(e.data);
