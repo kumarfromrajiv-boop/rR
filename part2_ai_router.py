@@ -12,7 +12,7 @@ import part8_files as part8
 
 BASE = os.getenv("AI_BASE_URL") or "https://api.aicredits.in/v1"
 MODEL = os.getenv("AI_MODEL") or "claude-haiku-5.5"                  # Claude (Haiku 5.5)
-MODEL_CHAT = os.getenv("AI_MODEL_CHAT") or "openai/gpt-5.6-sol"      # AI चैट (GPT 5.6 Sol)
+MODEL_CHAT = os.getenv("AI_MODEL_CHAT") or "openai/gpt-5.5-sol"      # AI चैट (ChatGPT, GPT 5.5 Sol)
 AI_MODELS = {"claude": MODEL, "chat": MODEL_CHAT}                    # only these two models are ever sent
 AI_KEY_NAMES = {"claude": "AI_API_KEY_CLAUDE", "chat": "AI_API_KEY_CHAT"}   # the key of each AI, set in Render
 _job = None                                                          # the task that is running now
