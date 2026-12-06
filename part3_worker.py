@@ -1,4 +1,5 @@
-"""Part 3: does the work on the website using the chosen browser (Part 4: Playwright, Firefox on the server)."""
+"""Part 3: does the work on the website using the chosen browser (Part 4: Playwright, Chromium on the server).
+As soon as an action is done, it tells Part 2 (through job["report_cb"]). Part 2 passes it to Part 1, which shows it to the user."""
 import asyncio
 
 import part4_playwright
@@ -29,6 +30,16 @@ def sel(i):
         raise RuntimeError("This action needs a numeric id from the element list.")
 
 
+def _tell_part2(job, report: str) -> None:
+    """Part 3 -> Part 2, right when the work is done. Part 2 decides what the user sees."""
+    cb = job.get("report_cb")
+    if cb:
+        try:
+            cb(report)
+        except Exception as e:                              # a display problem must never stop the work
+            print(f"[part3] report failed: {e}", flush=True)
+
+
 async def perform(job, a):
     """Do one step. Returns a report for Part 2: what was done + the page now."""
     if job["stopped"]:
@@ -39,28 +50,29 @@ async def perform(job, a):
     t = a.get("type")
     if t == "goto":
         await b.goto(a.get("url", ""))
-        report = f"opened {a.get('url', '')}"
+        report = f"पेज खोला: {a.get('url', '')}"
     elif t == "click":
         await b.click(sel(a.get("id")))
-        report = f"clicked element {a.get('id')}"
+        report = f"बटन दबाया (नंबर {a.get('id')})"
     elif t == "type":
         await b.type(sel(a.get("id")), a.get("text", ""), bool(a.get("enter")))
-        report = f"typed in element {a.get('id')}" + (" and pressed Enter" if a.get("enter") else "")
+        report = f"लिखा (नंबर {a.get('id')})" + (" और Enter दबाया" if a.get("enter") else "")
     elif t == "press":
         await b.press(a.get("key", "Enter"))
-        report = f"pressed {a.get('key', 'Enter')}"
+        report = f"कुंजी दबाई: {a.get('key', 'Enter')}"
     elif t == "scroll":
         await b.evaluate(SCROLL)
-        report = "scrolled down"
+        report = "पेज नीचे किया"
     elif t == "read":
-        report = "read the page"
+        report = "पेज पढ़ा"
     else:
         raise RuntimeError("Unknown action: " + str(t))
+    if job.get("step_no"):                            # Step by step is ON: say which step this belongs to
+        report = f"[स्टेप {job['step_no']}/{job.get('step_total')}] " + report
+    _tell_part2(job, report)                          # the work is done: tell Part 2 now
     await asyncio.sleep(1.2)
     if job["stopped"]:
         raise RuntimeError("Stopped")
-    if job.get("step_no"):                            # Step by step is ON: say which step this belongs to
-        report = f"[step {job['step_no']}/{job.get('step_total')}] " + report
     return {"report": report, "page": await b.evaluate(SNAPSHOT)}
 
 
@@ -115,6 +127,7 @@ async def send_chat(job, text):
     if c["send"]:
         await b.click(c["send"])
     await asyncio.sleep(1.5)
+    _tell_part2(job, "संदेश भेजा")
     return await b.evaluate(SNAPSHOT)
 
 
