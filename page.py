@@ -220,7 +220,7 @@ function show() {
   const p = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'welcome';
   ['welcome', ...PAGES].forEach(n => { $('#' + n).hidden = n !== p; });
   if (p === 'otp') { $('#onum').textContent = mobile || '—'; $('#otpbox').hidden = true; $('#oerr').textContent = ''; }
-  if (p === 'chat' && !es && !fresh && !viewOnly) listen();
+  if (p === 'chat' && !es && !fresh && !viewOnly) { if (!curId) restoreCur(); listen(); }
 }
 addEventListener('hashchange', show);
 
@@ -392,8 +392,9 @@ let curMsgs = [];          // the messages of the task the server is running now
 let baseMsgs = [];         // the messages of earlier tasks in this same chat
 let viewOnly = null;       // id of an old chat on screen (not live)
 let fresh = false;         // a new chat is on screen: nothing is listened to until a task starts
+let cut = 0;               // how many messages of this chat came before the current task
 
-// The short name of a chat in the menu: its first message, at most 30 letters
+// The short name of a chat in the menu: its first question, at most 30 letters
 function shortTitle(all) {
   const first = ((all.find(m => m.role === 'user') || all[0]).text || '').split('\n')[0].trim();
   return first.length > 30 ? first.slice(0, 30) + '…' : first;
@@ -403,9 +404,22 @@ function saveCur() {
   const all = baseMsgs.concat(curMsgs);
   if (!all.length) return;
   if (!curId) curId = String(Date.now());
+  const drop = Math.max(0, all.length - 300);
   const chats = loadChats().filter(c => c.id !== curId);
-  chats.unshift({ id: curId, title: shortTitle(all), ts: Date.now(), msgs: all.slice(-300) });
+  chats.unshift({ id: curId, title: shortTitle(all), ts: Date.now(), msgs: all.slice(drop), cut: Math.max(0, cut - drop) });
   saveChats(chats);
+  try { localStorage.setItem('aib_cur', curId); } catch (e) {}
+}
+
+// After a reload: go back to the chat that was open (its earlier tasks stay; the server's current task is added again)
+function restoreCur() {
+  let id = '';
+  try { id = localStorage.getItem('aib_cur') || ''; } catch (e) {}
+  const c = id ? loadChats().find(x => x.id === id) : null;
+  if (!c) return;
+  curId = id;
+  baseMsgs = c.msgs.slice(0, c.cut || 0);
+  cut = baseMsgs.length;
 }
 
 // Shows a notice only on the screen (not saved)
@@ -473,7 +487,7 @@ function viewChat(id) {
   const c = loadChats().find(x => x.id === id);
   if (!c) return;
   stopListening();
-  viewOnly = id; fresh = true; curId = null; curMsgs = []; baseMsgs = [];
+  viewOnly = id; fresh = true; curId = null; curMsgs = []; baseMsgs = []; cut = 0;
   $('#ctitle').textContent = c.title || 'चैट';
   renderMsgs(c.msgs);
   closeDrawer();
@@ -483,7 +497,8 @@ function viewChat(id) {
 function newChat() {
   if (running) { closeDrawer(); addLocal('ai', 'काम चल रहा है। खत्म होने के बाद नया चैट शुरू कीजिए।'); return; }
   stopListening();
-  viewOnly = null; fresh = true; curId = null; curMsgs = []; baseMsgs = [];
+  viewOnly = null; fresh = true; curId = null; curMsgs = []; baseMsgs = []; cut = 0;
+  try { localStorage.setItem('aib_cur', ''); } catch (e) {}
   $('#ctitle').textContent = 'AI Browser';
   $('#log').innerHTML = '';
   closeDrawer();
@@ -496,7 +511,7 @@ $('#newchat').addEventListener('click', newChat);
 // A website address is taken from the text (for Claude one is needed; for the chat AI it is optional).
 function taskStarted(target) {
   $('#text').value = '';
-  curId = target.curId; baseMsgs = target.baseMsgs; curMsgs = [];
+  curId = target.curId; baseMsgs = target.baseMsgs; curMsgs = []; cut = baseMsgs.length;
   viewOnly = null; fresh = false;
   const c = curId ? loadChats().find(x => x.id === curId) : null;
   $('#ctitle').textContent = c ? (c.title || 'चैट') : 'AI Browser';
@@ -517,8 +532,8 @@ $('#form').addEventListener('submit', async e => {
   }
   if (!t) { addLocal('ai', 'पहले बताइए क्या करवाना है।'); return; }
   const found = (t.match(/https?:\/\/[^\s]+/) || [''])[0];
-  // Which chat this message belongs to: the chat on screen, or the old chat on screen, or a new one after New chat
-  let target = { curId, baseMsgs };
+  // Which chat this message belongs to: the chat on screen (with everything said in it), or the old chat on screen, or a new one after New chat
+  let target = { curId, baseMsgs: baseMsgs.concat(curMsgs) };
   if (viewOnly) {
     const c = loadChats().find(x => x.id === viewOnly);
     target = { curId: viewOnly, baseMsgs: c ? c.msgs.slice() : [] };
