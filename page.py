@@ -387,17 +387,19 @@ const CHATS_KEY = 'aib_chats';
 function loadChats() { try { return JSON.parse(localStorage.getItem(CHATS_KEY) || '[]'); } catch (e) { return []; } }
 function saveChats(a) { try { localStorage.setItem(CHATS_KEY, JSON.stringify(a.slice(0, 50))); } catch (e) {} }
 
-let curId = null;          // the chat that the server is showing now (null = none yet)
-let curMsgs = [];          // its messages, as the server sent them
+let curId = null;          // the chat that is on screen and live (null = none yet)
+let curMsgs = [];          // the messages of the task the server is running now
+let baseMsgs = [];         // the messages of earlier tasks in this same chat
 let viewOnly = null;       // id of an old chat on screen (not live)
 let fresh = false;         // a new chat is on screen: nothing is listened to until a task starts
 
 function saveCur() {
-  if (!curMsgs.length) return;
+  const all = baseMsgs.concat(curMsgs);
+  if (!all.length) return;
   if (!curId) curId = String(Date.now());
-  const first = (curMsgs.find(m => m.role === 'user') || curMsgs[0]).text.split('\n')[0].slice(0, 40);
+  const first = (all.find(m => m.role === 'user') || all[0]).text.split('\n')[0].slice(0, 40);
   const chats = loadChats().filter(c => c.id !== curId);
-  chats.unshift({ id: curId, title: first, ts: Date.now(), msgs: curMsgs.slice(-300) });
+  chats.unshift({ id: curId, title: first, ts: Date.now(), msgs: all.slice(-300) });
   saveChats(chats);
 }
 
@@ -415,8 +417,8 @@ function renderMsgs(list) {
 function listen() {
   if (es) es.close();
   es = new EventSource('/api/events');
-  // The server sends the whole history again on every (re)connect, so start from an empty log each time.
-  es.onopen = () => { curMsgs = []; $('#log').innerHTML = ''; };
+  // The server sends the current task again on every (re)connect: show the earlier tasks of this chat first.
+  es.onopen = () => { curMsgs = []; renderMsgs(baseMsgs); };
   es.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.role === 'status') { renderLive(m); return; }
@@ -460,13 +462,13 @@ function renderChatList() {
   });
 }
 
-// An old chat: shows its messages. Writing in it starts a new task (the old chat stays as it was).
+// An old chat: shows its messages. Writing in it continues that same chat.
 function viewChat(id) {
   if (running) { closeDrawer(); addLocal('ai', 'काम चल रहा है। खत्म होने के बाद दूसरा चैट खोलिए।'); return; }
   const c = loadChats().find(x => x.id === id);
   if (!c) return;
   stopListening();
-  viewOnly = id; fresh = true; curId = null; curMsgs = [];
+  viewOnly = id; fresh = true; curId = null; curMsgs = []; baseMsgs = [];
   $('#ctitle').textContent = c.title || 'चैट';
   renderMsgs(c.msgs);
   closeDrawer();
@@ -476,7 +478,7 @@ function viewChat(id) {
 function newChat() {
   if (running) { closeDrawer(); addLocal('ai', 'काम चल रहा है। खत्म होने के बाद नया चैट शुरू कीजिए।'); return; }
   stopListening();
-  viewOnly = null; fresh = true; curId = null; curMsgs = [];
+  viewOnly = null; fresh = true; curId = null; curMsgs = []; baseMsgs = [];
   $('#ctitle').textContent = 'AI Browser';
   $('#log').innerHTML = '';
   closeDrawer();
@@ -487,10 +489,12 @@ $('#newchat').addEventListener('click', newChat);
 // ---- Sending from the chat box ----
 // A reply while a task waits for an answer, or a new task when nothing runs.
 // A website address is taken from the text (for Claude one is needed; for the chat AI it is optional).
-function taskStarted() {
+function taskStarted(target) {
   $('#text').value = '';
-  viewOnly = null; fresh = false; curId = null; curMsgs = [];
-  $('#ctitle').textContent = 'AI Browser';
+  curId = target.curId; baseMsgs = target.baseMsgs; curMsgs = [];
+  viewOnly = null; fresh = false;
+  const c = curId ? loadChats().find(x => x.id === curId) : null;
+  $('#ctitle').textContent = c ? (c.title || 'चैट') : 'AI Browser';
   showAsk(null);
   listen();                            // the new task's messages come in on this chat page
 }
@@ -508,9 +512,17 @@ $('#form').addEventListener('submit', async e => {
   }
   if (!t) { addLocal('ai', 'पहले बताइए क्या करवाना है।'); return; }
   const found = (t.match(/https?:\/\/[^\s]+/) || [''])[0];
+  // Which chat this message belongs to: the chat on screen, or the old chat on screen, or a new one after New chat
+  let target = { curId, baseMsgs };
+  if (viewOnly) {
+    const c = loadChats().find(x => x.id === viewOnly);
+    target = { curId: viewOnly, baseMsgs: c ? c.msgs.slice() : [] };
+  } else if (fresh) {
+    target = { curId: null, baseMsgs: [] };
+  }
   const r = await post('/api/task', { url: found, task: t, how: '', step_by_step: false, steps: '',
     browser: 'playwright', ai: chosenAI });
-  if (r.ok) taskStarted();
+  if (r.ok) taskStarted(target);
   else addLocal('ai', (await r.json()).error || 'Could not start.');
 });
 $('#text').addEventListener('keydown', e => {
