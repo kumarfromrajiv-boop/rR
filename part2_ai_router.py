@@ -237,6 +237,7 @@ async def handle_plan(job: dict, hub, msgs: list, T: dict) -> None:
 async def run(job: dict, hub) -> None:
     global _job
     _job = job                                              # the AI picked for this task decides the model and the key
+    job["report_cb"] = lambda r: None if job.get("watch") else hub.step("✓ " + r)   # Part 3 reports each action here
     T = MSG[lang_of(job)]
     steps = split_steps(job.get("steps")) if job.get("step_by_step") else []   # only when the user chose Step by step
     steps_text = "\n".join(f"{i}. {t}" for i, t in enumerate(steps, 1)) or "-"
@@ -300,13 +301,11 @@ async def run(job: dict, hub) -> None:
             if not quiet:
                 hub.step(f"→ {T['now']}: {label}")          # user sees plain language
             try:
-                res = await part3.perform(job, action)      # part3 works; the technical report goes to part2
+                res = await part3.perform(job, action)      # part3 works and reports each action right away (report_cb)
                 if isinstance(res, dict):                   # new part3: report + page
                     report, page = res["report"], res["page"]
                 else:                                       # old part3: only the page text
                     report, page = label, str(res)
-                if not quiet:
-                    hub.step(f"✓ {T['done']}: {label}")      # user: plain language, no technical text
                 msgs.append({"role": "user", "content": "DONE: " + report + "\nPAGE:\n" + page})   # technical text: only to the AI
             except Exception as e:
                 print(f"[part2] step failed: {e}", flush=True)   # technical error: server log + AI only
