@@ -60,7 +60,7 @@ async def api_check(browser: str | None = None):
     return await part6.check(browser, hub.is_busy())
 
 
-# Start a task. Claude needs a website address. The chat AI does not: it asks the user what it needs.
+# Start a task. The website address is optional: the AI picks it when the user did not give one.
 @app.post("/api/task")
 async def api_task(request: Request):
     body = await get_json(request)
@@ -70,8 +70,6 @@ async def api_task(request: Request):
     ai = "chat" if str(body.get("ai") or hub.default_ai) == "chat" else "claude"
     if not task or browser != "playwright":
         return JSONResponse({"error": "Task and browser are required."}, status_code=400)
-    if not url and ai != "chat":
-        return JSONResponse({"error": "URL is required."}, status_code=400)
     if url and not url_ok(url):
         return JSONResponse({"error": "Enter a full web address that starts with http:// or https://"}, status_code=400)
 
@@ -126,7 +124,7 @@ async def api_message(request: Request):
     return {"ok": True}
 
 
-# A reply typed in the Chat page, with the files sent with it (their ids from /api/upload).
+# A reply typed in the chat, with the files sent with it (their ids from /api/upload).
 @app.post("/api/reply")
 async def api_reply(request: Request):
     body = await get_json(request)
@@ -134,7 +132,7 @@ async def api_reply(request: Request):
     return {"ok": True}
 
 
-# Live messages for the Chat page.
+# Live messages for the chat page.
 @app.get("/api/events")
 async def api_events(request: Request):
     res = hub.attach(request)
