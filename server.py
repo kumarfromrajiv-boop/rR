@@ -15,6 +15,7 @@ import part1_user as hub
 import part2_ai_router as part2
 import part6_checker as part6
 import part8_files as part8
+import part9_progress as part9
 from page import HTML
 
 app = FastAPI()
@@ -132,7 +133,7 @@ async def api_reply(request: Request):
     return {"ok": True}
 
 
-# Live messages for the chat page.
+# Live messages for the chat page (the AI's messages, questions, and the user's own).
 @app.get("/api/events")
 async def api_events(request: Request):
     res = hub.attach(request)
@@ -140,6 +141,12 @@ async def api_events(request: Request):
         return res
     return StreamingResponse(res, media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# The work channel: what the browser did, straight from Part 9 (never from the AI). The page's work card listens here.
+@app.get("/api/work")
+async def api_work(request: Request):
+    return part9.attach(request)
 
 
 if __name__ == "__main__":
