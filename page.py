@@ -194,14 +194,14 @@ textarea{min-height:76px;resize:vertical}
   </div>
 </div>
 
-<!-- Running tasks (the ⋮ button): opens only when a task is running. The steps of the tapped task show below. -->
-<div id="sumbg" class="sheetbg" hidden></div>
-<div id="sum" class="sheet" hidden role="dialog" aria-label="चल रहे काम">
+<!-- Running tasks (the ⋮ button): opens from the right side, only when a task is running. The steps of the tapped task show below. -->
+<div id="sumbg" class="drawerbg" hidden></div>
+<aside id="sum" class="drawer right" hidden aria-label="चल रहे काम">
   <div class="sheethead"><span>चल रहे काम</span><button class="sheetx" id="sumx" type="button" aria-label="Close">✕</button></div>
   <div id="joblist" class="sumlist"></div>
   <div class="sheethead" style="margin-top:14px"><span id="stitle">कदम</span></div>
   <div id="sumlist" class="sumlist"></div>
-</div>
+</aside>
 
 <!-- Notifications: the list, and one notification with its whole chat and a text-only reply -->
 <div id="notebg" class="drawerbg" hidden></div>
