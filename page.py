@@ -107,7 +107,7 @@ textarea{min-height:76px;resize:vertical}
 #notechat .msg{max-width:90%}
 #notechat .msg.hl{outline:2px solid var(--warn);outline-offset:2px}
 
-/* Task list (the ⋮ button): every task, running or finished. Tap one to see its steps. */
+/* Running tasks (the ⋮ button). Tap one to see its steps. */
 .jobitem{display:flex;justify-content:space-between;gap:10px;align-items:center;background:var(--field);border:1px solid var(--line);border-radius:12px;padding:12px;color:var(--ink);font:500 .98rem system-ui,sans-serif;cursor:pointer;text-align:left;width:100%;min-width:0}
 .jobitem.on{border-color:var(--blue)}
 .jobitem .jt{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -194,10 +194,10 @@ textarea{min-height:76px;resize:vertical}
   </div>
 </div>
 
-<!-- Task list (the ⋮ button): every task, and the steps of the one you tap -->
+<!-- Running tasks (the ⋮ button): opens only when a task is running. The steps of the tapped task show below. -->
 <div id="sumbg" class="sheetbg" hidden></div>
-<div id="sum" class="sheet" hidden role="dialog" aria-label="काम की सूची">
-  <div class="sheethead"><span>काम की सूची</span><button class="sheetx" id="sumx" type="button" aria-label="Close">✕</button></div>
+<div id="sum" class="sheet" hidden role="dialog" aria-label="चल रहे काम">
+  <div class="sheethead"><span>चल रहे काम</span><button class="sheetx" id="sumx" type="button" aria-label="Close">✕</button></div>
   <div id="joblist" class="sumlist"></div>
   <div class="sheethead" style="margin-top:14px"><span id="stitle">कदम</span></div>
   <div id="sumlist" class="sumlist"></div>
@@ -235,7 +235,7 @@ textarea{min-height:76px;resize:vertical}
     <button class="round" type="button" id="menubtn" aria-label="Menu" title="मेन्यू">☰</button>
     <span id="ctitle">AI Browser</span>
     <button class="round bell" type="button" id="bell" aria-label="Notifications" title="नोटिफिकेशन">🔔<span id="bdot" class="dot" hidden></span></button>
-    <button class="round" type="button" id="dots" aria-label="काम की सूची" title="काम की सूची">⋮</button>
+    <button class="round" type="button" id="dots" aria-label="चल रहे काम" title="चल रहे काम">⋮</button>
   </div>
   <div id="log" aria-live="polite"></div>
 
@@ -643,49 +643,42 @@ function renderLiveCard() {
   if (!$('#sum').hidden) renderSteps();
 }
 
-// ---- The ⋮ sheet: every task (running or finished), and the steps of the one you tap ----
-let listJobs = [];       // the list from the server
-let stepsOf = null;      // the task whose steps are shown in the lower part (null = none picked)
+// ---- The ⋮ sheet: only the tasks that are running now, and the steps of the one you tap ----
+let listJobs = [];       // the running tasks, from the server
+let stepsOf = null;      // the running task whose steps are shown (null = none picked)
 
 async function refreshJobs() {
   try {
     const r = await fetch('/api/jobs');
-    listJobs = (await r.json()).jobs || [];
+    listJobs = ((await r.json()).jobs || []).filter(j => j.running);   // only the tasks running now
   } catch (e) { listJobs = []; }
+  if (stepsOf && !listJobs.some(j => j.id === stepsOf)) stepsOf = null;   // the task finished: close its steps
   renderJobs();
+  renderSteps();
 }
 
 function renderJobs() {
   const list = $('#joblist');
   list.innerHTML = '';
-  if (!listJobs.length) {
-    const p = document.createElement('p'); p.className = 'hint';
-    p.textContent = 'अभी कोई काम नहीं।';
-    list.appendChild(p);
-    return;
-  }
   listJobs.slice().reverse().forEach(j => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'jobitem' + (j.id === stepsOf ? ' on' : '');
     const t = document.createElement('span'); t.className = 'jt'; t.textContent = j.task;
-    const s = document.createElement('span'); s.className = 'js';
-    s.textContent = j.running ? 'चल रहा है' : 'पूरा हुआ';
+    const s = document.createElement('span'); s.className = 'js'; s.textContent = 'चल रहा है';
     b.appendChild(t); b.appendChild(s);
     b.addEventListener('click', () => pickJob(j.id));
     list.appendChild(b);
   });
 }
 
-// Shows the steps of one task (its own work stream, read from the server's memory for that task)
+// Shows the steps of one running task (its own work stream, read from the server's memory for that task)
 async function pickJob(id) {
   stepsOf = id;
   renderJobs();
   $('#stitle').textContent = 'कदम';
-  const r = await fetch('/api/work?job=' + encodeURIComponent(id));
   workLines = new Map();
   renderSteps();
-  // the list of steps comes from the work stream; it is read once here, then kept up to date while open
   if (workES) workES.close();
   workES = new EventSource('/api/work?job=' + encodeURIComponent(id));
   workES.onmessage = e => {
@@ -699,18 +692,14 @@ async function pickJob(id) {
 function renderSteps() {
   const list = $('#sumlist');
   list.innerHTML = '';
-  if (!stepsOf) {
-    const p = document.createElement('p'); p.className = 'hint';
-    p.textContent = 'ऊपर से कोई काम चुनिए।';
-    list.appendChild(p);
-    return;
-  }
-  const items = [...workLines.values()];
-  const running = listJobs.find(j => j.id === stepsOf)?.running;
+  const running = !!stepsOf && listJobs.some(j => j.id === stepsOf);
+  $('#stitle').parentElement.hidden = !running;      // the "कदम" heading shows only when a running task is picked
+  if (!running) return;
   const head = document.createElement('p');
   head.className = 'statusline';
-  head.textContent = running ? 'यह काम चल रहा है।' : 'यह काम खत्म हो चुका है।';
+  head.textContent = 'यह काम चल रहा है।';
   list.appendChild(head);
+  const items = [...workLines.values()];
   if (!items.length) {
     const p = document.createElement('p'); p.className = 'hint';
     p.textContent = 'अभी कोई कदम नहीं।';
@@ -729,7 +718,12 @@ function renderSteps() {
   });
 }
 
-function openSummary() { refreshJobs(); $('#sum').hidden = false; $('#sumbg').hidden = false; }
+// The ⋮ button: opens only when at least one task is running. If none is running, nothing opens.
+async function openSummary() {
+  await refreshJobs();
+  if (!listJobs.length) return;
+  $('#sum').hidden = false; $('#sumbg').hidden = false;
+}
 function closeSummary() { $('#sum').hidden = true; $('#sumbg').hidden = true; }
 
 function stopListening() {
