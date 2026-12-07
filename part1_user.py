@@ -1,4 +1,6 @@
 # Part 1: talks to the user. Takes the task, shows steps, asks the user's questions (one box, many questions), takes files.
+# The chat gets the user's messages, the AI's messages and questions, and the steps from Part 2.
+# The browser's work lines do not come through here: they go Part 3 -> Part 9 -> /api/work, straight to the page.
 import asyncio
 import json
 import re
@@ -7,8 +9,8 @@ from types import SimpleNamespace
 from fastapi import Request
 from fastapi.responses import StreamingResponse
 
-import part7_status as status
 import part8_files as part8
+import part9_progress as part9
 
 clients: set[asyncio.Queue] = set()
 history: list[dict] = []
@@ -22,21 +24,11 @@ def _send(q: asyncio.Queue, m: dict) -> None:
     q.put_nowait(m)
 
 
-def emit_status() -> None:
-    """Sends the current task status (part 7) to every open page. Not kept in history."""
-    m = {"role": "status", **status.snapshot()}
-    for c in list(clients):
-        _send(c, m)
-
-
 def emit(role: str, text: str) -> None:
     m = {"role": role, "text": text}
     history.append(m)
-    if role in ("ai", "step"):
-        status.add(role, text)
     for c in list(clients):
         _send(c, m)
-    emit_status()
 
 
 def _state_msg() -> dict:
@@ -47,7 +39,6 @@ def state() -> None:
     m = _state_msg()
     for c in list(clients):
         _send(c, m)
-    emit_status()
 
 
 def is_busy() -> bool:
@@ -59,7 +50,6 @@ def attach(request: Request) -> StreamingResponse:
     for m in history:
         _send(q, m)
     _send(q, _state_msg())
-    _send(q, {"role": "status", **status.snapshot()})
     clients.add(q)
 
     async def gen():
@@ -80,8 +70,8 @@ def attach(request: Request) -> StreamingResponse:
 def start(info: dict, run) -> None:
     global job
     history.clear()
+    part9.clear()                                    # the work lines of the old task are removed
     job = {**info, "stopped": False, "pending": [], "br": None}
-    status.start(info["task"], info["url"])
     emit("user", f"{info['task']}\n{info['url']}")
     state()
     asyncio.create_task(_run(job, run))
@@ -90,7 +80,7 @@ def start(info: dict, run) -> None:
 async def _run(j: dict, run) -> None:
     global job, waiter, pending_ask
     try:
-        await run(j, SimpleNamespace(say=say, step=step, ask=ask, work=work))
+        await run(j, SimpleNamespace(say=say, step=step, ask=ask))
     except Exception as e:
         print(f"[part1] task failed: {e}", flush=True)           # technical reason: server log only
         hi = bool(re.search(r"[\u0900-\u097F]", str(j.get("task", ""))))
@@ -100,7 +90,6 @@ async def _run(j: dict, run) -> None:
         job = None
         waiter = None
         pending_ask = None
-        status.finish()
         state()
 
 
@@ -141,11 +130,6 @@ def say(t) -> None:
 
 def step(t) -> None:
     emit("step", str(t))
-
-
-def work(t) -> None:
-    """A line about what the browser did (from Part 3, through Part 9). Shown in the chat and the summary."""
-    emit("step", "✓ " + str(t))
 
 
 async def ask(q, questions=None):
