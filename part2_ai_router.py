@@ -265,7 +265,6 @@ async def run(job: dict, hub) -> None:
                 break
             if o.get("watch"):
                 job["watch"] = True                         # the user asked to be told about something: only then report
-            quiet = bool(steps) or bool(job.get("watch"))   # steps or a condition: no per-action lines
             action = o.get("action") or {}
             if action.get("type") == "done":                # finished: AI said part1 -> the user is told
                 hub.say(o.get("message") or T["finished"])
@@ -295,17 +294,14 @@ async def run(job: dict, hub) -> None:
                 msgs.append({"role": "user", "content": part8.to_content("User answered: " + a, files)})
                 continue
             action = action or {"type": "read"}
-            label = str(o.get("message") or human(action, T))
             job["step_no"] = min(idx + 1, len(steps)) if steps else None   # part3 tags its reports with this
             job["step_total"] = len(steps)
-            if not quiet:
-                hub.step(f"→ {T['now']}: {label}")          # user sees plain language
             try:
                 res = await part3.perform(job, action)      # part3 works and reports each action right away (report_cb)
                 if isinstance(res, dict):                   # new part3: report + page
                     report, page = res["report"], res["page"]
                 else:                                       # old part3: only the page text
-                    report, page = label, str(res)
+                    report, page = str(o.get("message") or human(action, T)), str(res)
                 msgs.append({"role": "user", "content": "DONE: " + report + "\nPAGE:\n" + page})   # technical text: only to the AI
             except Exception as e:
                 print(f"[part2] step failed: {e}", flush=True)   # technical error: server log + AI only
