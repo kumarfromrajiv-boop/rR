@@ -1,5 +1,5 @@
 # Part 2: talks to AI (aicredits.in) and sends the answer to the part the AI names.
-# Two API keys: one for Claude, one for AI चैट. The user picks the AI, and the message goes to that AI's model with that AI's key.
+# Every task has its own AI, key and model (taken from the task itself), so many tasks can run at the same time.
 import asyncio
 import json
 import os
@@ -9,13 +9,13 @@ import httpx
 
 import part3_worker as part3
 import part8_files as part8
+import part9_progress as part9
 
 BASE = os.getenv("AI_BASE_URL") or "https://api.aicredits.in/v1"
 MODEL = os.getenv("AI_MODEL") or "claude-haiku-5.5"                  # Claude (Haiku 5.5)
 MODEL_CHAT = os.getenv("AI_MODEL_CHAT") or "openai/gpt-5.6-sol"      # AI चैट (ChatGPT, GPT 5.6 Sol)
 AI_MODELS = {"claude": MODEL, "chat": MODEL_CHAT}                    # only these two models are ever sent
 AI_KEY_NAMES = {"claude": "AI_API_KEY_CLAUDE", "chat": "AI_API_KEY_CHAT"}   # the key of each AI, set in Render
-_job = None                                                          # the task that is running now
 
 SYSTEM = """You operate a real web browser on a server to finish the user's task.
 Reply ONLY with JSON: {"to":"part3" or "part1","message":"short text","action":{...}}
@@ -90,38 +90,42 @@ WATCH_EVERY = 3.0       # seconds between two looks
 ACTION_KEY = {"goto": "open", "click": "click", "type": "type", "press": "press", "scroll": "scroll"}
 
 
-def chosen_ai() -> str:
-    """The AI the user picked for the running task: 'claude' or 'chat'."""
-    return (_job or {}).get("ai") if (_job or {}).get("ai") in AI_MODELS else "claude"
+def chosen_ai(job: dict) -> str:
+    """The AI this task uses: 'claude' or 'chat'."""
+    ai = job.get("ai")
+    return ai if ai in AI_MODELS else "claude"
 
 
-def chosen_model() -> str:
-    """The model of the AI the user picked (it can be changed in the chat)."""
-    return AI_MODELS[chosen_ai()]
+def chosen_model(job: dict) -> str:
+    return AI_MODELS[chosen_ai(job)]
 
 
-def key_for_chosen() -> str:
-    """The API key of the AI the user picked: Claude uses AI_API_KEY_CLAUDE, AI चैट uses AI_API_KEY_CHAT."""
-    name = AI_KEY_NAMES[chosen_ai()]
+def key_for_chosen(job: dict) -> str:
+    """The API key of the AI this task uses: Claude uses AI_API_KEY_CLAUDE, AI चैट uses AI_API_KEY_CHAT."""
+    name = AI_KEY_NAMES[chosen_ai(job)]
     key = os.getenv(name) or ""
     if not key:
         raise RuntimeError(f"{name} is not set in the server settings")
     return key
 
 
-async def ask(messages: list[dict]) -> str:
+async def ask(messages: list[dict], job: dict) -> str:
+    """One call to the AI for this task. The AI's token use is added to the task (for Part 6 later)."""
     async with httpx.AsyncClient(timeout=60) as client:
         r = await client.post(
             BASE + "/chat/completions",
             headers={
                 "Content-Type": "application/json",
-                "Authorization": "Bearer " + key_for_chosen(),
+                "Authorization": "Bearer " + key_for_chosen(job),
             },
-            json={"model": chosen_model(), "messages": messages, "max_tokens": 1000},
+            json={"model": chosen_model(job), "messages": messages, "max_tokens": 1000},
         )
     if r.status_code >= 400:
         raise RuntimeError(f"AI error {r.status_code}: {r.text[:200]}")
-    return r.json()["choices"][0]["message"]["content"]
+    data = r.json()
+    usage = data.get("usage") or {}
+    job["tokens"] = job.get("tokens", 0) + int(usage.get("total_tokens") or 0)
+    return data["choices"][0]["message"]["content"]
 
 
 def parse(t: str):
@@ -132,9 +136,9 @@ def parse(t: str):
 
 
 # Route check: the AI answer must name part1 or part3. If not, ask the AI again.
-async def route(msgs: list[dict]) -> dict:
+async def route(msgs: list[dict], job: dict) -> dict:
     for _ in range(3):
-        raw = await ask(msgs)
+        raw = await ask(msgs, job)
         o = parse(raw)
         msgs.append({"role": "assistant", "content": raw})
         if isinstance(o, dict) and o.get("to") in ("part1", "part3"):
@@ -184,7 +188,7 @@ async def handle_plan(job: dict, hub, msgs: list, T: dict) -> None:
                 return
             msgs.append({"role": "user", "content": "MESSAGE PLAN: the user wants messages sent, one by one, in this website's chat. "
                          "Find the message box and how to send. Reply with a chat_setup action."})
-            o = await route(msgs)
+            o = await route(msgs, job)
             a = o.get("action") or {}
             try:
                 if a.get("type") == "chat_setup":
@@ -224,7 +228,7 @@ async def handle_plan(job: dict, hub, msgs: list, T: dict) -> None:
                 last = page
                 check = [{"role": "system", "content": SYSTEM},
                          {"role": "user", "content": f'MESSAGE CHECK: has a message like this arrived in the chat? "{plan["notify"]}"\nPAGE:\n{page}'}]
-                o = await route(check)
+                o = await route(check, job)
                 if o.get("notify"):
                     hub.say(o.get("message") or T["found"])  # part2 -> part1 -> user
                     return
@@ -233,8 +237,7 @@ async def handle_plan(job: dict, hub, msgs: list, T: dict) -> None:
 
 
 async def run(job: dict, hub) -> None:
-    global _job
-    _job = job                                              # the AI picked for this task decides the model and the key
+    """Runs one task. Everything it needs (AI, key, model, browser, chat) belongs to this task only."""
     T = MSG[lang_of(job)]
     steps = split_steps(job.get("steps")) if job.get("step_by_step") else []   # only when the user chose Step by step
     steps_text = "\n".join(f"{i}. {t}" for i, t in enumerate(steps, 1)) or "-"
@@ -257,7 +260,7 @@ async def run(job: dict, hub) -> None:
                 await handle_plan(job, hub, msgs, T)
                 msgs.append({"role": "user", "content": "The message plan is done. Continue the task, or reply done if it is finished."})
                 continue
-            o = await route(msgs)
+            o = await route(msgs, job)
             if job["stopped"]:
                 break
             if o.get("watch"):
