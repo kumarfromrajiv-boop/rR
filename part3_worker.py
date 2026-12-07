@@ -1,11 +1,13 @@
 """Part 3: does the work on the website using the chosen browser (Part 4: Playwright, Chromium on the server).
-As soon as an action is done, it tells Part 9 (the work channel), which passes it straight to Part 1. Never the AI."""
+Before each action it tells Part 9 that the step is running now; after the action it tells Part 9 it is done.
+Part 9 sends these to the page. Never the AI."""
 import asyncio
 
 import part4_playwright
 import part9_progress as part9
 
 ADAPTERS = {"playwright": part4_playwright}
+KNOWN = {"goto", "click", "type", "press", "scroll", "read"}
 
 # JavaScript that runs inside the page: numbers clickable elements and returns a text snapshot.
 SNAPSHOT = r"""() => {
@@ -31,48 +33,66 @@ def sel(i):
         raise RuntimeError("This action needs a numeric id from the element list.")
 
 
-def _tell(job, report: str) -> None:
-    """Part 3 -> Part 9 -> Part 1: the work is done, so the user is told right away."""
-    try:
-        part9.work(job, report)
-    except Exception as e:                              # a display problem must never stop the work
-        print(f"[part3] report failed: {e}", flush=True)
+def _starting(a: dict) -> str:
+    """The line shown while the step is running now (plain language)."""
+    t = a.get("type")
+    if t == "goto":
+        return f"पेज खोल रहा हूँ: {a.get('url', '')}"
+    if t == "click":
+        return f"बटन दबा रहा हूँ (नंबर {a.get('id')})"
+    if t == "type":
+        return f"लिख रहा हूँ (नंबर {a.get('id')})"
+    if t == "press":
+        return f"कुंजी दबा रहा हूँ: {a.get('key', 'Enter')}"
+    if t == "scroll":
+        return "पेज नीचे कर रहा हूँ"
+    if t == "read":
+        return "पेज पढ़ रहा हूँ"
+    return "काम कर रहा हूँ"
+
+
+async def _do(b, a: dict) -> str:
+    """Does the action in the browser. Returns the line shown when it is done."""
+    t = a.get("type")
+    if t == "goto":
+        await b.goto(a.get("url", ""))
+        return f"पेज खोला: {a.get('url', '')}"
+    if t == "click":
+        await b.click(sel(a.get("id")))
+        return f"बटन दबाया (नंबर {a.get('id')})"
+    if t == "type":
+        await b.type(sel(a.get("id")), a.get("text", ""), bool(a.get("enter")))
+        return f"लिखा (नंबर {a.get('id')})" + (" और Enter दबाया" if a.get("enter") else "")
+    if t == "press":
+        await b.press(a.get("key", "Enter"))
+        return f"कुंजी दबाई: {a.get('key', 'Enter')}"
+    if t == "scroll":
+        await b.evaluate(SCROLL)
+        return "पेज नीचे किया"
+    return "पेज पढ़ा"                                  # read
 
 
 async def perform(job, a):
     """Do one step. Returns a report for Part 2: what was done + the page now."""
     if job["stopped"]:
         raise RuntimeError("Stopped")
+    if a.get("type") not in KNOWN:
+        raise RuntimeError("Unknown action: " + str(a.get("type")))
     if job["br"] is None:
         job["br"] = await ADAPTERS[job["browser"]].open()
     b = job["br"]
-    t = a.get("type")
-    if t == "goto":
-        await b.goto(a.get("url", ""))
-        report = f"पेज खोला: {a.get('url', '')}"
-    elif t == "click":
-        await b.click(sel(a.get("id")))
-        report = f"बटन दबाया (नंबर {a.get('id')})"
-    elif t == "type":
-        await b.type(sel(a.get("id")), a.get("text", ""), bool(a.get("enter")))
-        report = f"लिखा (नंबर {a.get('id')})" + (" और Enter दबाया" if a.get("enter") else "")
-    elif t == "press":
-        await b.press(a.get("key", "Enter"))
-        report = f"कुंजी दबाई: {a.get('key', 'Enter')}"
-    elif t == "scroll":
-        await b.evaluate(SCROLL)
-        report = "पेज नीचे किया"
-    elif t == "read":
-        report = "पेज पढ़ा"
-    else:
-        raise RuntimeError("Unknown action: " + str(t))
-    if job.get("step_no"):                            # Step by step is ON: say which step this belongs to
-        report = f"[स्टेप {job['step_no']}/{job.get('step_total')}] " + report
-    _tell(job, report)                                # the work is done: tell Part 9 now
+    prefix = f"[स्टेप {job['step_no']}/{job.get('step_total')}] " if job.get("step_no") else ""
+    sid = part9.start(job, prefix + _starting(a))      # the page shows it as running now
+    try:
+        report = await _do(b, a)
+    except Exception:
+        part9.fail(job, sid, prefix + "नहीं हो पाया: " + _starting(a))
+        raise
+    part9.done(job, sid, prefix + report)              # the page shows it with ✓
     await asyncio.sleep(1.2)
     if job["stopped"]:
         raise RuntimeError("Stopped")
-    return {"report": report, "page": await b.evaluate(SNAPSHOT)}
+    return {"report": prefix + report, "page": await b.evaluate(SNAPSHOT)}
 
 
 def selector_js(i) -> str:
@@ -121,13 +141,19 @@ async def send_chat(job, text):
     """Type one message into the chat and send it. No AI is needed for this."""
     if job["stopped"]:
         raise RuntimeError("Stopped")
-    c, b = job["chat"], job["br"]
-    await b.type(c["input"], text, c["send"] is None)     # Enter sends when there is no send button
-    if c["send"]:
-        await b.click(c["send"])
-    await asyncio.sleep(1.5)
-    _tell(job, f"संदेश भेजा: {text[:60]}")
-    return await b.evaluate(SNAPSHOT)
+    short = str(text)[:60]
+    sid = part9.start(job, f"संदेश लिख रहा हूँ: {short}")
+    try:
+        c, b = job["chat"], job["br"]
+        await b.type(c["input"], text, c["send"] is None)     # Enter sends when there is no send button
+        if c["send"]:
+            await b.click(c["send"])
+        await asyncio.sleep(1.5)
+    except Exception:
+        part9.fail(job, sid, f"संदेश नहीं भेज पाया: {short}")
+        raise
+    part9.done(job, sid, f"संदेश भेजा: {short}")
+    return await job["br"].evaluate(SNAPSHOT)
 
 
 async def close(job):
