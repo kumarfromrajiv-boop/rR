@@ -1,8 +1,9 @@
 """Part 3: does the work on the website using the chosen browser (Part 4: Playwright, Chromium on the server).
-As soon as an action is done, it tells Part 2 (through job["report_cb"]). Part 2 passes it to Part 1, which shows it to the user."""
+As soon as an action is done, it tells Part 9 (the work channel), which passes it straight to Part 1. Never the AI."""
 import asyncio
 
 import part4_playwright
+import part9_progress as part9
 
 ADAPTERS = {"playwright": part4_playwright}
 
@@ -30,14 +31,12 @@ def sel(i):
         raise RuntimeError("This action needs a numeric id from the element list.")
 
 
-def _tell_part2(job, report: str) -> None:
-    """Part 3 -> Part 2, right when the work is done. Part 2 decides what the user sees."""
-    cb = job.get("report_cb")
-    if cb:
-        try:
-            cb(report)
-        except Exception as e:                              # a display problem must never stop the work
-            print(f"[part3] report failed: {e}", flush=True)
+def _tell(job, report: str) -> None:
+    """Part 3 -> Part 9 -> Part 1: the work is done, so the user is told right away."""
+    try:
+        part9.work(job, report)
+    except Exception as e:                              # a display problem must never stop the work
+        print(f"[part3] report failed: {e}", flush=True)
 
 
 async def perform(job, a):
@@ -69,7 +68,7 @@ async def perform(job, a):
         raise RuntimeError("Unknown action: " + str(t))
     if job.get("step_no"):                            # Step by step is ON: say which step this belongs to
         report = f"[स्टेप {job['step_no']}/{job.get('step_total')}] " + report
-    _tell_part2(job, report)                          # the work is done: tell Part 2 now
+    _tell(job, report)                                # the work is done: tell Part 9 now
     await asyncio.sleep(1.2)
     if job["stopped"]:
         raise RuntimeError("Stopped")
@@ -127,7 +126,7 @@ async def send_chat(job, text):
     if c["send"]:
         await b.click(c["send"])
     await asyncio.sleep(1.5)
-    _tell_part2(job, "संदेश भेजा")
+    _tell(job, f"संदेश भेजा: {text[:60]}")
     return await b.evaluate(SNAPSHOT)
 
 
