@@ -1,6 +1,6 @@
-"""Part 3: does the work on the website using the chosen browser (Part 4: Playwright, Chromium on the server).
+"""Part 3: does the work on the website for one task, in that task's own browser (Part 4: Playwright, Chromium on the server).
 Before each action it tells Part 9 that the step is running now; after the action it tells Part 9 it is done.
-Part 9 sends these to the page. Never the AI."""
+Part 9 sends these to the page of that task. Never the AI."""
 import asyncio
 
 import part4_playwright
@@ -73,13 +73,13 @@ async def _do(b, a: dict) -> str:
 
 
 async def perform(job, a):
-    """Do one step. Returns a report for Part 2: what was done + the page now."""
+    """Do one step for this task. Returns a report for Part 2: what was done + the page now."""
     if job["stopped"]:
         raise RuntimeError("Stopped")
     if a.get("type") not in KNOWN:
         raise RuntimeError("Unknown action: " + str(a.get("type")))
     if job["br"] is None:
-        job["br"] = await ADAPTERS[job["browser"]].open()
+        job["br"] = await ADAPTERS[job["browser"]].open(job)    # this task's own browser
     b = job["br"]
     prefix = f"[स्टेप {job['step_no']}/{job.get('step_total')}] " if job.get("step_no") else ""
     sid = part9.start(job, prefix + _starting(a))      # the page shows it as running now
