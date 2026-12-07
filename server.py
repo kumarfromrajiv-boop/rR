@@ -1,4 +1,4 @@
-# Main file: serves the pages and connects all parts.
+# Main file: serves the pages and connects all parts. Up to hub.MAX_JOBS tasks run at the same time, each with its own id.
 import ipaddress
 import os
 import socket
@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 import uvicorn
 
 load_dotenv()
@@ -80,20 +80,26 @@ async def api_task(request: Request):
         return JSONResponse({"error": "Write the steps, or turn off Step by step."}, status_code=400)
 
     if hub.is_busy():
-        return JSONResponse({"error": "Server is Busy with another task."}, status_code=409)
+        return JSONResponse({"error": "Server is full: the maximum number of tasks is running. Try again soon."}, status_code=409)
     c = await part6.check(browser, False)
     if not c["exists"]:
         return JSONResponse({"error": c["detail"] or "Browser not found on server."}, status_code=400)
     if hub.is_busy():   # re-check: another request may have started while we were checking
-        return JSONResponse({"error": "Server is Busy with another task."}, status_code=409)
+        return JSONResponse({"error": "Server is full: the maximum number of tasks is running. Try again soon."}, status_code=409)
 
     choice = part6.selection(browser, sbs)
-    hub.start({"url": url, "task": task, "how": str(body.get("how") or ""), "steps": steps,
-               "step_by_step": sbs, "choice": choice, "browser": browser, "ai": ai}, part2.run)
-    return {"ok": True}
+    jid = hub.start({"url": url, "task": task, "how": str(body.get("how") or ""), "steps": steps,
+                     "step_by_step": sbs, "choice": choice, "browser": browser, "ai": ai}, part2.run)
+    return {"ok": True, "job": jid}
 
 
-# The AI picked in the chat (GPT or Claude). It can be changed at any time.
+# The list of tasks: which are running and which are finished.
+@app.get("/api/jobs")
+async def api_jobs():
+    return {"jobs": [{"id": j["id"], "task": j["task"][:80], "running": not j["done"]} for j in hub.jobs.values()]}
+
+
+# The AI picked in the chat (GPT or Claude). Used for the next task.
 @app.post("/api/model")
 async def api_model(request: Request):
     body = await get_json(request)
@@ -113,40 +119,37 @@ async def api_upload(request: Request):
     return {"ok": True, **f}
 
 
-# The Message page: messages to send (one per line) + what kind of message the user waits for.
+# The Message page: messages to send (one per line) + what kind of message the user waits for, for one task.
 @app.post("/api/message")
 async def api_message(request: Request):
     body = await get_json(request)
     plan = part6.message_plan(body.get("send"), body.get("notify"))
     if not plan["has_plan"]:
         return JSONResponse({"error": "Write the messages to send, or what you want to be told about."}, status_code=400)
-    if not hub.set_plan(plan):
+    if not hub.set_plan(body.get("job") or hub.latest_id(), plan):
         return JSONResponse({"error": "No task is running."}, status_code=409)
     return {"ok": True}
 
 
-# A reply typed in the chat, with the files sent with it (their ids from /api/upload).
+# A reply typed in the chat, with the files sent with it. Goes to the task named by "job" (or the newest one).
 @app.post("/api/reply")
 async def api_reply(request: Request):
     body = await get_json(request)
-    hub.reply(str(body.get("text", "")), body.get("files") or [])
+    hub.reply(str(body.get("text", "")), body.get("files") or [], body.get("job"))
     return {"ok": True}
 
 
-# Live messages for the chat page (the AI's messages, questions, and the user's own).
+# Live messages for one task's chat page (?job=ID). Without an id, the newest task is used.
 @app.get("/api/events")
 async def api_events(request: Request):
-    res = hub.attach(request)
-    if isinstance(res, StreamingResponse):
-        return res
-    return StreamingResponse(res, media_type="text/event-stream",
-                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    return hub.attach(request, request.query_params.get("job"))
 
 
-# The work channel: what the browser did, straight from Part 9 (never from the AI). The page's work card listens here.
+# The work channel of one task: what its browser did (?job=ID), straight from Part 9 (never from the AI).
 @app.get("/api/work")
 async def api_work(request: Request):
-    return part9.attach(request)
+    jid = request.query_params.get("job") or hub.latest_id()
+    return part9.attach(request, jid)
 
 
 if __name__ == "__main__":
