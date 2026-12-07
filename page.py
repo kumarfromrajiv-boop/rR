@@ -104,7 +104,7 @@ textarea{min-height:76px;resize:vertical}
 #notechat .msg{max-width:90%}
 #notechat .msg.hl{outline:2px solid var(--warn);outline-offset:2px}
 
-/* Live progress: the current step, shown above the chat box. Tap it to see all steps so far. */
+/* Progress line (hidden now: the work card below replaces it). Kept so the summary sheet can still open. */
 .progress{display:flex;gap:10px;align-items:center;width:calc(100% - 24px);margin:4px 12px 0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;color:var(--muted);font:inherit;text-align:left;cursor:pointer}
 .pdot{width:8px;height:8px;border-radius:50%;background:var(--warn);flex:none}
 #pnow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
@@ -115,7 +115,7 @@ textarea{min-height:76px;resize:vertical}
 .sumitem.cur{color:var(--ink)}
 .sumitem.cur .d{background:var(--warn)}
 
-/* The work card: shows inside the chat, below the user's message, like a question box */
+/* The work card: shows inside the chat, below the newest message, only while a task is running */
 .wcard{align-self:flex-start;width:min(92%,560px);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;color:var(--ink)}
 .wcard summary{cursor:pointer;display:flex;gap:10px;align-items:center;list-style:none;color:var(--muted)}
 .wcard summary::-webkit-details-marker{display:none}
@@ -184,7 +184,7 @@ textarea{min-height:76px;resize:vertical}
   </div>
 </div>
 
-<!-- Summary: what was done so far and what is happening now (opened from the progress line) -->
+<!-- Summary: the steps the browser has done so far (opened from the work card) -->
 <div id="sumbg" class="sheetbg" hidden></div>
 <div id="sum" class="sheet" hidden role="dialog" aria-label="Summary">
   <div class="sheethead"><span>Summary</span><button class="sheetx" id="sumx" type="button" aria-label="Close">✕</button></div>
@@ -226,7 +226,7 @@ textarea{min-height:76px;resize:vertical}
   </div>
   <div id="log" aria-live="polite"></div>
 
-  <button class="progress" type="button" id="progress" hidden aria-label="अब तक के काम और अभी का कदम">
+  <button class="progress" type="button" id="progress" hidden aria-label="अब तक के काम">
     <span class="pdot"></span><span id="pnow">…</span><span class="parrow">›</span>
   </button>
 
@@ -275,6 +275,7 @@ function show() {
   const p = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'welcome';
   ['welcome', ...PAGES].forEach(n => { $('#' + n).hidden = n !== p; });
   if (p === 'otp') { $('#onum').textContent = mobile || '—'; $('#otpbox').hidden = true; $('#oerr').textContent = ''; }
+  if (p === 'chat' && !fresh && !viewOnly) openWork();
   if (p === 'chat' && !es && !fresh && !viewOnly) { if (!curId) restoreCur(); listen(); }
 }
 addEventListener('hashchange', show);
@@ -587,14 +588,13 @@ function renderMsgs(list) {
 function listen() {
   if (es) es.close();
   es = new EventSource('/api/events');
-  // The server sends the current task again on every (re)connect: show the earlier tasks of this chat first.
+  // The server sends the current task again on every (re)connect, so start from an empty log each time.
   es.onopen = () => { curMsgs = []; renderMsgs(baseMsgs); };
   es.onmessage = e => {
     const m = JSON.parse(e.data);
-    if (m.role === 'status') { liveStatus = m; renderProgress(); return; }   // the current step and all steps so far
     if (m.role === 'state') {
       running = !!m.running;
-      renderProgress();
+      renderLiveCard();
       showAsk(m.ask || null);
       return;
     }
@@ -606,36 +606,47 @@ function listen() {
   };
 }
 
-// ---- Live progress: the work card inside the chat, and the summary sheet ----
-let liveStatus = { running: false, now: '', steps: [] };
-let workOpen = false;              // keeps the work card open or closed when it is redrawn
+// ---- The work channel: what the browser did, from Part 9 (/api/work). Not the AI's messages. ----
+let workLines = [];                // the lines of the running task, in order
+let workES = null;
+let workOpen = false;              // keeps the card open or closed when it is redrawn
 
-function renderProgress() { renderLiveCard(); }
+function openWork() {
+  if (workES) return;
+  workES = new EventSource('/api/work');
+  workES.onopen = () => { workLines = []; renderLiveCard(); };   // the server sends the lines again on every connect
+  workES.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.role !== 'work') return;
+    workLines.push(m.text);
+    renderLiveCard();
+  };
+}
 
-// The work card: shown inside the chat, below the user's message, like a question box.
+// The work card: shown inside the chat, below the newest message, only while a task is running
 function renderLiveCard() {
-  $('#progress').hidden = true;    // the old line above the chat box is not used any more
+  $('#progress').hidden = true;
   $('#log').querySelectorAll('.wcard').forEach(x => x.remove());
-  const steps = liveStatus.steps || [];
-  if (viewOnly || fresh || (!liveStatus.running && !steps.length)) return;
+  if (viewOnly || fresh || !running) { closeSummary(); return; }
 
   const d = document.createElement('details');
   d.className = 'wcard';
   d.open = workOpen;
   d.addEventListener('toggle', () => { workOpen = d.open; });
 
+  const last = workLines.length ? workLines[workLines.length - 1] : '…';
   const s = document.createElement('summary');
   const dot = document.createElement('span'); dot.className = 'pdot';
   const t = document.createElement('span'); t.style.flex = '1'; t.style.minWidth = '0';
-  t.textContent = liveStatus.running ? 'काम कर रहा है: ' + (liveStatus.now || '…') : 'काम पूरा हुआ';
+  t.textContent = 'काम कर रहा है: ' + last;
   const arrow = document.createElement('span'); arrow.className = 'parrow'; arrow.textContent = '›';
   s.appendChild(dot); s.appendChild(t); s.appendChild(arrow);
   d.appendChild(s);
 
   const ol = document.createElement('ol');
-  steps.forEach((x, i) => {
+  workLines.forEach((x, i) => {
     const li = document.createElement('li');
-    if (liveStatus.running && i === steps.length - 1) li.className = 'cur';
+    if (i === workLines.length - 1) li.className = 'cur';
     li.textContent = x;
     ol.appendChild(li);
   });
@@ -643,19 +654,19 @@ function renderLiveCard() {
 
   $('#log').appendChild(d);
   $('#log').scrollTop = $('#log').scrollHeight;
+  if (!$('#sum').hidden) renderSummary();
 }
 
 function renderSummary() {
   const list = $('#sumlist');
   list.innerHTML = '';
-  const steps = liveStatus.steps || [];
-  if (!steps.length) {
+  if (!workLines.length) {
     const p = document.createElement('p'); p.className = 'hint';
     p.textContent = 'अभी कोई कदम नहीं।';
     list.appendChild(p); return;
   }
-  steps.forEach((s, i) => {
-    const cur = liveStatus.running && i === steps.length - 1;   // the last step is the one happening now
+  workLines.forEach((s, i) => {
+    const cur = running && i === workLines.length - 1;   // the last line is the one happening now
     const row = document.createElement('div');
     row.className = 'sumitem' + (cur ? ' cur' : '');
     const d = document.createElement('span'); d.className = 'd';
@@ -671,8 +682,8 @@ function closeSummary() { $('#sum').hidden = true; $('#sumbg').hidden = true; }
 function stopListening() {
   if (es) { es.close(); es = null; }
   running = false; showAsk(null);
-  liveStatus = { running: false, now: '', steps: [] };
-  renderProgress();
+  workLines = [];
+  renderLiveCard();
 }
 
 // ---- Side menu ----
@@ -740,10 +751,12 @@ function taskStarted(target) {
   $('#text').value = '';
   curId = target.curId; baseMsgs = target.baseMsgs; curMsgs = []; cut = baseMsgs.length;
   viewOnly = null; fresh = false;
+  workLines = [];                    // a new task: its work lines start from empty
+  openWork();
   const c = curId ? loadChats().find(x => x.id === curId) : null;
   $('#ctitle').textContent = c ? (c.title || 'चैट') : 'AI Browser';
   showAsk(null);
-  listen();                            // the new task's messages come in on this chat page
+  listen();                          // the new task's messages come in on this chat page
 }
 
 $('#form').addEventListener('submit', async e => {
