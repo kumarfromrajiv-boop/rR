@@ -115,13 +115,16 @@ textarea{min-height:76px;resize:vertical}
 .sumitem.cur{color:var(--ink)}
 .sumitem.cur .d{background:var(--warn)}
 
-/* The work card: shows inside the chat, below the newest message, only while a task is running */
+/* The work card: shows inside the chat, below the newest message, only while a task is running.
+   Finished browser steps are shown with ✓; the step running now is shown in orange. */
 .wcard{align-self:flex-start;width:min(92%,560px);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;color:var(--ink)}
 .wcard summary{cursor:pointer;display:flex;gap:10px;align-items:center;list-style:none;color:var(--muted)}
 .wcard summary::-webkit-details-marker{display:none}
 .wcard ol{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:8px;color:var(--muted)}
 .wcard li{display:flex;gap:10px;align-items:flex-start}
 .wcard li::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--line);margin-top:8px;flex:none}
+.wcard li.done{color:var(--muted)}
+.wcard li.done::before{background:var(--blue2)}
 .wcard li.cur{color:var(--ink)}
 .wcard li.cur::before{background:var(--warn)}
 </style></head>
@@ -184,7 +187,7 @@ textarea{min-height:76px;resize:vertical}
   </div>
 </div>
 
-<!-- Summary: the steps the browser has done so far (opened from the work card) -->
+<!-- Summary: the browser steps so far, and the one running now (opened from the work card) -->
 <div id="sumbg" class="sheetbg" hidden></div>
 <div id="sum" class="sheet" hidden role="dialog" aria-label="Summary">
   <div class="sheethead"><span>Summary</span><button class="sheetx" id="sumx" type="button" aria-label="Close">✕</button></div>
@@ -606,48 +609,53 @@ function listen() {
   };
 }
 
-// ---- The work channel: what the browser did, from Part 9 (/api/work). Not the AI's messages. ----
-let workLines = [];                // the lines of the running task, in order
+// ---- The work channel: the browser steps, from Part 9 (/api/work). Not the AI's messages. ----
+// workLines: Map of step id -> { text, done }. A step is first 'running now' (done false), then done (done true).
+let workLines = new Map();
 let workES = null;
 let workOpen = false;              // keeps the card open or closed when it is redrawn
+
+function workList() { return [...workLines.values()]; }
 
 function openWork() {
   if (workES) return;
   workES = new EventSource('/api/work');
-  workES.onopen = () => { workLines = []; renderLiveCard(); };   // the server sends the lines again on every connect
+  workES.onopen = () => { workLines = new Map(); renderLiveCard(); };   // the server sends the lines again on every connect
   workES.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.role !== 'work') return;
-    workLines.push(m.text);
+    workLines.set(m.id, { text: m.text, done: !!m.done });
     renderLiveCard();
   };
 }
 
-// The work card: shown inside the chat, below the newest message, only while a task is running
+// The work card: only while a task is running and the browser has done (or is doing) something.
+// Finished steps show ✓; the step running now is shown in orange, with what is running.
 function renderLiveCard() {
   $('#progress').hidden = true;
   $('#log').querySelectorAll('.wcard').forEach(x => x.remove());
-  if (viewOnly || fresh || !running) { closeSummary(); return; }
+  const items = workList();
+  if (viewOnly || fresh || !running || !items.length) { closeSummary(); return; }
 
+  const cur = items.find(x => !x.done);
   const d = document.createElement('details');
   d.className = 'wcard';
   d.open = workOpen;
   d.addEventListener('toggle', () => { workOpen = d.open; });
 
-  const last = workLines.length ? workLines[workLines.length - 1] : '…';
   const s = document.createElement('summary');
   const dot = document.createElement('span'); dot.className = 'pdot';
   const t = document.createElement('span'); t.style.flex = '1'; t.style.minWidth = '0';
-  t.textContent = 'काम कर रहा है: ' + last;
+  t.textContent = cur ? 'अभी चालू: ' + cur.text : 'अब तक हुए काम';
   const arrow = document.createElement('span'); arrow.className = 'parrow'; arrow.textContent = '›';
   s.appendChild(dot); s.appendChild(t); s.appendChild(arrow);
   d.appendChild(s);
 
   const ol = document.createElement('ol');
-  workLines.forEach((x, i) => {
+  items.forEach(x => {
     const li = document.createElement('li');
-    if (i === workLines.length - 1) li.className = 'cur';
-    li.textContent = x;
+    li.className = x.done ? 'done' : 'cur';
+    li.textContent = x.done ? '✓ ' + x.text : '… ' + x.text;
     ol.appendChild(li);
   });
   d.appendChild(ol);
@@ -660,17 +668,17 @@ function renderLiveCard() {
 function renderSummary() {
   const list = $('#sumlist');
   list.innerHTML = '';
-  if (!workLines.length) {
+  const items = workList();
+  if (!items.length) {
     const p = document.createElement('p'); p.className = 'hint';
     p.textContent = 'अभी कोई कदम नहीं।';
     list.appendChild(p); return;
   }
-  workLines.forEach((s, i) => {
-    const cur = running && i === workLines.length - 1;   // the last line is the one happening now
+  items.forEach(x => {
     const row = document.createElement('div');
-    row.className = 'sumitem' + (cur ? ' cur' : '');
+    row.className = 'sumitem' + (x.done ? '' : ' cur');
     const d = document.createElement('span'); d.className = 'd';
-    const t = document.createElement('span'); t.textContent = s;
+    const t = document.createElement('span'); t.textContent = (x.done ? '✓ ' : '… ') + x.text;
     row.appendChild(d); row.appendChild(t);
     list.appendChild(row);
   });
@@ -682,7 +690,7 @@ function closeSummary() { $('#sum').hidden = true; $('#sumbg').hidden = true; }
 function stopListening() {
   if (es) { es.close(); es = null; }
   running = false; showAsk(null);
-  workLines = [];
+  workLines = new Map();
   renderLiveCard();
 }
 
@@ -751,7 +759,7 @@ function taskStarted(target) {
   $('#text').value = '';
   curId = target.curId; baseMsgs = target.baseMsgs; curMsgs = []; cut = baseMsgs.length;
   viewOnly = null; fresh = false;
-  workLines = [];                    // a new task: its work lines start from empty
+  workLines = new Map();             // a new task: its browser steps start from empty
   openWork();
   const c = curId ? loadChats().find(x => x.id === curId) : null;
   $('#ctitle').textContent = c ? (c.title || 'चैट') : 'AI Browser';
