@@ -90,7 +90,7 @@ def start(info: dict, run) -> None:
 async def _run(j: dict, run) -> None:
     global job, waiter, pending_ask
     try:
-        await run(j, SimpleNamespace(say=say, step=step, ask=ask))
+        await run(j, SimpleNamespace(say=say, step=step, ask=ask, work=work))
     except Exception as e:
         print(f"[part1] task failed: {e}", flush=True)           # technical reason: server log only
         hi = bool(re.search(r"[\u0900-\u097F]", str(j.get("task", ""))))
@@ -141,6 +141,11 @@ def say(t) -> None:
 
 def step(t) -> None:
     emit("step", str(t))
+
+
+def work(t) -> None:
+    """A line about what the browser did (from Part 3, through Part 9). Shown in the chat and the summary."""
+    emit("step", "✓ " + str(t))
 
 
 async def ask(q, questions=None):
