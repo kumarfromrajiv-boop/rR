@@ -1,6 +1,8 @@
 """Part 9: the work channel. It carries only what the browser did (Part 3) straight to the page (page.py),
-through /api/work. It never goes to the AI, and it does not go through Part 1."""
+through /api/work. Each browser step is sent twice: when it starts (running now) and when it is done or fails.
+It never goes to the AI, and it does not go through Part 1."""
 import asyncio
+import itertools
 import json
 import time
 
@@ -10,18 +12,34 @@ from fastapi.responses import StreamingResponse
 _clients: set[asyncio.Queue] = set()      # one queue per open page that listens to the work channel
 _recent: list[dict] = []                  # the last lines, so a page that reconnects sees them again
 _RECENT_MAX = 200
+_ids = itertools.count(1)                 # every browser step gets its own id
 
 
-def work(job: dict, text: str) -> None:
-    """Part 3 -> Part 9: one line about what the browser did. Goes straight to every open page.
-    'tell me when' tasks (job["watch"]) show no work lines."""
-    if job.get("watch"):
-        return
-    m = {"role": "work", "text": str(text), "ts": int(time.time() * 1000)}
+def _push(m: dict) -> None:
     _recent.append(m)
     del _recent[:-_RECENT_MAX]
     for q in list(_clients):
         q.put_nowait(m)
+
+
+def start(job: dict, text: str) -> int:
+    """A browser step is starting: the page shows it as 'running now'. Returns the step's id."""
+    sid = next(_ids)
+    if not job.get("watch"):
+        _push({"role": "work", "id": sid, "text": str(text), "done": False, "ts": int(time.time() * 1000)})
+    return sid
+
+
+def done(job: dict, sid: int, text: str) -> None:
+    """The browser step is finished: the page shows it with ✓."""
+    if not job.get("watch"):
+        _push({"role": "work", "id": sid, "text": str(text), "done": True, "ts": int(time.time() * 1000)})
+
+
+def fail(job: dict, sid: int, text: str) -> None:
+    """The browser step did not work: the page shows it as finished, with the failure text."""
+    if not job.get("watch"):
+        _push({"role": "work", "id": sid, "text": str(text), "done": True, "ts": int(time.time() * 1000)})
 
 
 def clear() -> None:
