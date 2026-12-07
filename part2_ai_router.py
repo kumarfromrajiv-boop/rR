@@ -9,7 +9,6 @@ import httpx
 
 import part3_worker as part3
 import part8_files as part8
-import part9_progress as part9
 
 BASE = os.getenv("AI_BASE_URL") or "https://api.aicredits.in/v1"
 MODEL = os.getenv("AI_MODEL") or "claude-haiku-5.5"                  # Claude (Haiku 5.5)
@@ -236,7 +235,6 @@ async def handle_plan(job: dict, hub, msgs: list, T: dict) -> None:
 async def run(job: dict, hub) -> None:
     global _job
     _job = job                                              # the AI picked for this task decides the model and the key
-    part9.set_hub(hub)                                      # the work channel (Part 3 -> Part 9 -> Part 1) gets the chat
     T = MSG[lang_of(job)]
     steps = split_steps(job.get("steps")) if job.get("step_by_step") else []   # only when the user chose Step by step
     steps_text = "\n".join(f"{i}. {t}" for i, t in enumerate(steps, 1)) or "-"
