@@ -9,6 +9,7 @@ import httpx
 
 import part3_worker as part3
 import part8_files as part8
+import part9_progress as part9
 
 BASE = os.getenv("AI_BASE_URL") or "https://api.aicredits.in/v1"
 MODEL = os.getenv("AI_MODEL") or "claude-haiku-5.5"                  # Claude (Haiku 5.5)
@@ -172,7 +173,7 @@ def _page_of(res, label: str):
 
 async def handle_plan(job: dict, hub, msgs: list, T: dict) -> None:
     """The Message page: part3 sends the user's messages one by one (no AI for each one), then the AI checks
-    whether the kind of message the user waits for has arrived."""
+    whether the kind of message the user waits for has arrived. Part 3 reports each sent message itself (Part 9)."""
     plan, job["msg_plan"] = job["msg_plan"], None
     n_send = len(plan["send"])
     if n_send:
@@ -202,14 +203,12 @@ async def handle_plan(job: dict, hub, msgs: list, T: dict) -> None:
         for i, text in enumerate(plan["send"], 1):          # 2. part3 sends them one by one
             if job["stopped"]:
                 return
-            hub.step(f"→ {T['msg']} {i}/{n_send}: {text}")
             try:
-                await part3.send_chat(job, text)
+                await part3.send_chat(job, text)            # reports "संदेश भेजा" through Part 9
             except Exception as e:
                 print(f"[part2] sending failed: {e}", flush=True)
                 hub.step("✗ " + T["problem"])
                 break
-            hub.step(f"✓ {T['msg']} {i}/{n_send} {T['sent']}")
     if plan["notify"]:                                      # 3. has the kind of message the user waits for arrived?
         hub.step(T["waiting"].format(c=plan["notify"]))
         last = None
@@ -237,7 +236,7 @@ async def handle_plan(job: dict, hub, msgs: list, T: dict) -> None:
 async def run(job: dict, hub) -> None:
     global _job
     _job = job                                              # the AI picked for this task decides the model and the key
-    job["report_cb"] = lambda r: None if job.get("watch") else hub.step("✓ " + r)   # Part 3 reports each action here
+    part9.set_hub(hub)                                      # the work channel (Part 3 -> Part 9 -> Part 1) gets the chat
     T = MSG[lang_of(job)]
     steps = split_steps(job.get("steps")) if job.get("step_by_step") else []   # only when the user chose Step by step
     steps_text = "\n".join(f"{i}. {t}" for i, t in enumerate(steps, 1)) or "-"
@@ -297,7 +296,7 @@ async def run(job: dict, hub) -> None:
             job["step_no"] = min(idx + 1, len(steps)) if steps else None   # part3 tags its reports with this
             job["step_total"] = len(steps)
             try:
-                res = await part3.perform(job, action)      # part3 works and reports each action right away (report_cb)
+                res = await part3.perform(job, action)      # part3 does the work and reports it through Part 9 (not the AI)
                 if isinstance(res, dict):                   # new part3: report + page
                     report, page = res["report"], res["page"]
                 else:                                       # old part3: only the page text
