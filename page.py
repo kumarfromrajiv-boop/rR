@@ -114,6 +114,16 @@ textarea{min-height:76px;resize:vertical}
 .sumitem .d{width:8px;height:8px;border-radius:50%;background:var(--line);margin-top:8px;flex:none}
 .sumitem.cur{color:var(--ink)}
 .sumitem.cur .d{background:var(--warn)}
+
+/* The work card: shows inside the chat, below the user's message, like a question box */
+.wcard{align-self:flex-start;width:min(92%,560px);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;color:var(--ink)}
+.wcard summary{cursor:pointer;display:flex;gap:10px;align-items:center;list-style:none;color:var(--muted)}
+.wcard summary::-webkit-details-marker{display:none}
+.wcard ol{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:8px;color:var(--muted)}
+.wcard li{display:flex;gap:10px;align-items:flex-start}
+.wcard li::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--line);margin-top:8px;flex:none}
+.wcard li.cur{color:var(--ink)}
+.wcard li.cur::before{background:var(--warn)}
 </style></head>
 <body>
 
@@ -571,6 +581,7 @@ function addLocal(role, text) {
 function renderMsgs(list) {
   $('#log').innerHTML = '';
   list.forEach(m => addLocal(m.role, m.text));
+  renderLiveCard();                  // the work card goes below the messages
 }
 
 function listen() {
@@ -590,19 +601,48 @@ function listen() {
     curMsgs.push({ role: m.role, text: m.text });
     addLocal(m.role, m.text);
     saveCur();
+    renderLiveCard();                // the work card stays below the newest message
     if (m.role === 'ai') addNote(m.text);
   };
 }
 
-// ---- Live progress: the current step, shown above the chat box. Tap it to see all steps so far. ----
+// ---- Live progress: the work card inside the chat, and the summary sheet ----
 let liveStatus = { running: false, now: '', steps: [] };
+let workOpen = false;              // keeps the work card open or closed when it is redrawn
 
-function renderProgress() {
-  const on = !!liveStatus.running && running && !viewOnly && !fresh;
-  $('#progress').hidden = !on;
-  if (!on) { closeSummary(); return; }
-  $('#pnow').textContent = liveStatus.now || 'शुरू हो रहा है…';
-  if (!$('#sum').hidden) renderSummary();
+function renderProgress() { renderLiveCard(); }
+
+// The work card: shown inside the chat, below the user's message, like a question box.
+function renderLiveCard() {
+  $('#progress').hidden = true;    // the old line above the chat box is not used any more
+  $('#log').querySelectorAll('.wcard').forEach(x => x.remove());
+  const steps = liveStatus.steps || [];
+  if (viewOnly || fresh || (!liveStatus.running && !steps.length)) return;
+
+  const d = document.createElement('details');
+  d.className = 'wcard';
+  d.open = workOpen;
+  d.addEventListener('toggle', () => { workOpen = d.open; });
+
+  const s = document.createElement('summary');
+  const dot = document.createElement('span'); dot.className = 'pdot';
+  const t = document.createElement('span'); t.style.flex = '1'; t.style.minWidth = '0';
+  t.textContent = liveStatus.running ? 'काम कर रहा है: ' + (liveStatus.now || '…') : 'काम पूरा हुआ';
+  const arrow = document.createElement('span'); arrow.className = 'parrow'; arrow.textContent = '›';
+  s.appendChild(dot); s.appendChild(t); s.appendChild(arrow);
+  d.appendChild(s);
+
+  const ol = document.createElement('ol');
+  steps.forEach((x, i) => {
+    const li = document.createElement('li');
+    if (liveStatus.running && i === steps.length - 1) li.className = 'cur';
+    li.textContent = x;
+    ol.appendChild(li);
+  });
+  d.appendChild(ol);
+
+  $('#log').appendChild(d);
+  $('#log').scrollTop = $('#log').scrollHeight;
 }
 
 function renderSummary() {
