@@ -3,7 +3,7 @@ HTML = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI Browser</title>
 <style>
-:root{--bg:#04060b;--panel:#0a1220;--field:#060b15;--ink:#e8f0ff;--muted:#7f93b5;--line:#1c2d4d;--blue:#2563eb;--blue2:#6aa5ff;--userbg:#102548;--bad:#ff6b6b;--warn:#ffb454}
+:root{--bg:#04060b;--panel:#0a1220;--field:#060b15;--ink:#e8f0ff;--muted:#7f93b5;--line:#1c2d4d;--blue:#2563eb;--blue2:#6aa5ff;--userbg:#1a2b4a;--bad:#ff6b6b;--warn:#ffb454}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -39,8 +39,11 @@ textarea{min-height:76px;resize:vertical}
 #chat{display:flex;flex-direction:column;height:100%;max-width:760px;margin:0 auto}
 #log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
 .msg{max-width:82%;padding:10px 14px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere}
-.msg.user{align-self:flex-start;background:var(--userbg);border:1px solid var(--line);border-bottom-left-radius:4px}
-.msg.ai{align-self:flex-end;background:var(--blue);color:#fff;border-bottom-right-radius:4px}
+/* Your message: right side, light bubble */
+.msg.user{align-self:flex-end;background:var(--userbg);border:1px solid var(--line);border-bottom-right-radius:4px}
+/* AI message: left side, no bubble, with a robot icon in front */
+.msg.ai{align-self:flex-start;display:flex;gap:8px;align-items:flex-start;background:transparent;color:#cfe0ff;padding:10px 4px}
+.msg.ai::before{content:"🤖";flex:none;font-size:1.1rem;line-height:1.5}
 .msg.step{align-self:flex-end;border:1px dashed var(--line);color:var(--muted);font-size:.9rem;padding:6px 12px}
 
 /* The question box: a big card with the question, the choices, and a box to type the answer */
