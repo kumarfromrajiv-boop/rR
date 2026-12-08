@@ -93,10 +93,11 @@ async def api_task(request: Request):
     return {"ok": True, "job": jid}
 
 
-# The list of tasks: which are running and which are finished.
+# The tasks that are running now (only these; finished tasks are not listed).
 @app.get("/api/jobs")
 async def api_jobs():
-    return {"jobs": [{"id": j["id"], "task": j["task"][:80], "running": not j["done"]} for j in hub.jobs.values()]}
+    return {"jobs": [{"id": j["id"], "task": j["task"][:80], "running": True}
+                     for j in hub.jobs.values() if not j["done"]]}
 
 
 # The AI picked in the chat (GPT or Claude). Used for the next task.
@@ -145,11 +146,10 @@ async def api_events(request: Request):
     return hub.attach(request, request.query_params.get("job"))
 
 
-# The work channel of one task: what its browser did (?job=ID), straight from Part 9 (never from the AI).
+# The work channel: the browser steps (text, picture, page) from Part 9. Only the running tasks' steps are sent.
 @app.get("/api/work")
 async def api_work(request: Request):
-    jid = request.query_params.get("job") or hub.latest_id()
-    return part9.attach(request, jid)
+    return part9.attach(request)
 
 
 if __name__ == "__main__":
