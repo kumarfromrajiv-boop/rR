@@ -61,7 +61,18 @@ textarea{min-height:76px;resize:vertical}
 .composer textarea{border:0;background:transparent;padding:6px 4px;min-height:40px;max-height:160px;resize:none;width:100%}
 .composer textarea:focus{outline:none}
 .tools{display:flex;align-items:center;gap:8px}
-.tools select{width:auto;min-width:0;flex:1;border-radius:999px;padding:6px 12px;font-size:.92rem}
+.modelbtn{flex:1;min-width:0;display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:6px 14px;background:var(--field);color:var(--ink);font:inherit;font-size:.92rem;cursor:pointer}
+#modelname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* The Select model sheet: black, slides up from the bottom */
+#modelsheet{background:#000;padding:16px 16px 28px}
+.mhead{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;margin-bottom:18px;text-align:center;font-weight:600;font-size:1.15rem}
+.mlist{border-radius:18px;overflow:hidden;display:grid;gap:2px}
+.mitem{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;border:0;background:#141417;color:var(--ink);padding:14px 18px;text-align:left;font:inherit;cursor:pointer}
+.mitem b{display:block;font-weight:500;font-size:1.1rem}
+.mitem small{display:block;color:var(--muted);font-size:.9rem}
+.mitem .tick{color:var(--blue2);font-size:1.5rem;visibility:hidden}
+.mitem[aria-checked=true] .tick{visibility:visible}
 .round{width:40px;height:40px;border-radius:50%;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:1.3rem;line-height:1;border:1px solid var(--line);background:var(--field);color:var(--ink);cursor:pointer;flex:none}
 .round.send{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
 .round.mic.on{border-color:var(--bad);color:var(--bad)}
@@ -188,6 +199,16 @@ textarea{min-height:76px;resize:vertical}
   </div>
 </div>
 
+<!-- The Select model sheet -->
+<div id="modelbg" class="sheetbg" hidden></div>
+<div id="modelsheet" class="sheet" hidden role="dialog" aria-label="Select model">
+  <div class="mhead"><button class="sheetx" id="modelx" type="button" aria-label="Close">✕</button><span>Select model</span></div>
+  <div class="mlist" role="radiogroup">
+    <button class="mitem" type="button" role="radio" aria-checked="true" data-ai="chat" data-name="AI चैट (GPT 5.6 Sol)"><span><b>GPT 5.6 Sol</b><small>AI चैट, वेबसाइट का पता ज़रूरी नहीं</small></span><span class="tick" aria-hidden="true">✓</span></button>
+    <button class="mitem" type="button" role="radio" aria-checked="false" data-ai="claude" data-name="Claude (Haiku 5.5)"><span><b>Haiku 5.5</b><small>Claude, वेबसाइट का पता ज़रूरी है</small></span><span class="tick" aria-hidden="true">✓</span></button>
+  </div>
+</div>
+
 <!-- The ⋮ panel: opens from the right side. It shows only what Part 9 sends (/api/work). -->
 <div id="sumbg" class="drawerbg" hidden></div>
 <aside id="sum" class="drawer right" hidden aria-label="चल रहे काम">
@@ -251,7 +272,7 @@ textarea{min-height:76px;resize:vertical}
     <textarea id="text" rows="1" placeholder="Reply to the AI…" autocomplete="off" aria-label="Message"></textarea>
     <div class="tools">
       <button class="round" type="button" id="plus" title="फ़ाइल, फ़ोटो या कैमरा" aria-label="Add">+</button>
-      <select id="aichat" aria-label="AI"><option value="chat">AI चैट (GPT 5.6 Sol)</option><option value="claude">Claude (Haiku 5.5)</option></select>
+      <button class="modelbtn" type="button" id="aichat" aria-haspopup="dialog"><span id="modelname">AI चैट (GPT 5.6 Sol)</span><span aria-hidden="true">⌄</span></button>
       <button class="round mic" type="button" id="mic" title="बोलकर लिखें" aria-label="Speak">🎤</button>
       <button class="round send" type="submit" id="send" title="भेजें" aria-label="Send">↑</button>
     </div>
@@ -356,10 +377,18 @@ function showAttached() {
 }
 
 // ---- Model choice in the chat ----
-$('#aichat').addEventListener('change', async () => {
-  chosenAI = $('#aichat').value;
+function openModels() { $('#modelsheet').hidden = false; $('#modelbg').hidden = false; }
+function closeModels() { $('#modelsheet').hidden = true; $('#modelbg').hidden = true; }
+$('#aichat').addEventListener('click', openModels);
+$('#modelbg').addEventListener('click', closeModels);
+$('#modelx').addEventListener('click', closeModels);
+document.querySelectorAll('.mitem').forEach(item => item.addEventListener('click', async () => {
+  chosenAI = item.dataset.ai;
+  $('#modelname').textContent = item.dataset.name;
+  document.querySelectorAll('.mitem').forEach(x => x.setAttribute('aria-checked', String(x === item)));
+  closeModels();
   await post('/api/model', { ai: chosenAI });
-});
+}));
 
 // ---- The question box (of the task on screen) ----
 // askQs: the questions of the current ask; askIdx: the one on screen; askAns: the answers so far
