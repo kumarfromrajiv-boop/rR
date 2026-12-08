@@ -1,8 +1,10 @@
 # Part 1: talks to the user. Keeps up to MAX_JOBS tasks at once. Each task has its own id, chat messages, questions and files.
+# Each task keeps the name of what the user asked for and the time it was asked. Part 9 and Part 2 read them from here.
 import asyncio
 import itertools
 import json
 import re
+import time
 from types import SimpleNamespace
 
 from fastapi import Request
@@ -36,6 +38,11 @@ def get(job_id=None):
         return jobs.get(job_id)
     lid = latest_id()
     return jobs.get(lid) if lid else None
+
+
+def started_text(job: dict) -> str:
+    """The time the user asked for this task, in plain form (for example 3:16 PM), for the AI and the panel."""
+    return time.strftime("%I:%M %p", time.localtime(job["asked_at"] / 1000))
 
 
 def _send(q: asyncio.Queue, m: dict) -> None:
@@ -89,9 +96,11 @@ def attach(request: Request, job_id=None) -> StreamingResponse:
 
 
 def start(info: dict, run) -> str:
+    """Starts a task. Keeps its name (what the user asked for) and the time it was asked (asked_at, in ms)."""
     jid = f"j{next(_ids)}"
     job = {**info, "id": jid, "stopped": False, "pending": [], "br": None, "done": False,
-           "waiter": None, "pending_ask": None, "tokens": 0}
+           "waiter": None, "pending_ask": None, "tokens": 0,
+           "name": (info.get("task") or "")[:80], "asked_at": int(time.time() * 1000)}
     jobs[jid] = job
     emit(jid, "user", f"{info['task']}\n{info['url']}")
     state(job)
@@ -121,13 +130,11 @@ async def _run(job: dict, run) -> None:
 
 
 def set_ai(ai: str) -> None:
-    """The AI picked in the chat: used for the next task."""
     global default_ai
     default_ai = ai
 
 
 def set_job_ai(job_id, ai: str) -> bool:
-    """The model picked next to a website in the ⋮ panel: this task uses it from its next AI call on."""
     job = jobs.get(str(job_id or ""))
     if job is None or job["done"]:
         return False
