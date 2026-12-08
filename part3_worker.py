@@ -1,6 +1,6 @@
-"""Part 3: does the work on the website for one task, in that task's own browser (Part 4: Playwright, Chromium on the server).
-Before each action it tells Part 9 that the step is running now; after the action it tells Part 9 it is done.
-Part 9 sends these to the page of that task. Never the AI."""
+"""Part 3: the work on the website, for one task. Part 4 does the browser work. Part 3 only tells Part 9
+what was done: the page that is open, the step that is running now, and the step that is done (with its picture).
+Part 3 never talks to the AI or to the user."""
 import asyncio
 
 import part4_playwright
@@ -51,8 +51,14 @@ def _starting(a: dict) -> str:
     return "काम कर रहा हूँ"
 
 
+def _page_line(url: str, title: str) -> str:
+    """The plain line about the page that is open now."""
+    name = (title or url or "").strip()[:60]
+    return f"पेज: {name}" if name else ""
+
+
 async def _do(b, a: dict) -> str:
-    """Does the action in the browser. Returns the line shown when it is done."""
+    """Does the action in the browser (through Part 4). Returns the line shown when it is done."""
     t = a.get("type")
     if t == "goto":
         await b.goto(a.get("url", ""))
@@ -79,19 +85,21 @@ async def perform(job, a):
     if a.get("type") not in KNOWN:
         raise RuntimeError("Unknown action: " + str(a.get("type")))
     if job["br"] is None:
-        job["br"] = await ADAPTERS[job["browser"]].open(job)    # this task's own browser
+        job["br"] = await ADAPTERS[job["browser"]].open(job)    # this task's own browser (Part 4)
     b = job["br"]
     prefix = f"[स्टेप {job['step_no']}/{job.get('step_total')}] " if job.get("step_no") else ""
-    sid = part9.start(job, prefix + _starting(a))      # the page shows it as running now
+    sid = part9.start(job, prefix + _starting(a))      # the panel shows it as running now
     try:
         report = await _do(b, a)
     except Exception:
         part9.fail(job, sid, prefix + "नहीं हो पाया: " + _starting(a))
         raise
-    part9.done(job, sid, prefix + report)              # the page shows it with ✓
     await asyncio.sleep(1.2)
     if job["stopped"]:
         raise RuntimeError("Stopped")
+    shot = await b.screenshot()                         # Part 4 takes the picture (None for private pages)
+    where = _page_line(b.current_url(), "")
+    part9.done(job, sid, prefix + report, picture=shot, where=where)   # the panel shows it with ✓ and its picture
     return {"report": prefix + report, "page": await b.evaluate(SNAPSHOT)}
 
 
@@ -152,7 +160,8 @@ async def send_chat(job, text):
     except Exception:
         part9.fail(job, sid, f"संदेश नहीं भेज पाया: {short}")
         raise
-    part9.done(job, sid, f"संदेश भेजा: {short}")
+    shot = await job["br"].screenshot()
+    part9.done(job, sid, f"संदेश भेजा: {short}", picture=shot, where=_page_line(job["br"].current_url(), ""))
     return await job["br"].evaluate(SNAPSHOT)
 
 
