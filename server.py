@@ -22,7 +22,6 @@ app = FastAPI()
 
 
 def url_ok(url: str) -> bool:
-    """Only normal web addresses (http / https). No file:// and no addresses inside the server's own network."""
     p = urlparse(url)
     if p.scheme not in ("http", "https") or not p.hostname:
         return False
@@ -32,13 +31,13 @@ def url_ok(url: str) -> bool:
     try:
         raw = host
         try:
-            raw = socket.inet_ntoa(socket.inet_aton(host))   # 127.1, 0x7f000001, 2130706433 -> 127.0.0.1
+            raw = socket.inet_ntoa(socket.inet_aton(host))
         except OSError:
             pass
         ip = ipaddress.ip_address(raw)
         return not (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_unspecified)
     except ValueError:
-        return True                               # a normal name like example.com
+        return True
 
 
 async def get_json(request: Request) -> dict:
@@ -49,19 +48,16 @@ async def get_json(request: Request) -> dict:
     return body if isinstance(body, dict) else {}
 
 
-# The website (the pages) lives in page.py.
 @app.get("/", response_class=HTMLResponse)
 async def home():
     return HTML
 
 
-# Part 6: is the chosen browser on the server, and is it Live or Busy?
 @app.get("/api/check")
 async def api_check(browser: str | None = None):
     return await part6.check(browser, hub.is_busy())
 
 
-# Start a task. The website address is optional: the AI picks it when the user did not give one.
 @app.post("/api/task")
 async def api_task(request: Request):
     body = await get_json(request)
@@ -84,7 +80,7 @@ async def api_task(request: Request):
     c = await part6.check(browser, False)
     if not c["exists"]:
         return JSONResponse({"error": c["detail"] or "Browser not found on server."}, status_code=400)
-    if hub.is_busy():   # re-check: another request may have started while we were checking
+    if hub.is_busy():
         return JSONResponse({"error": "Server is full: the maximum number of tasks is running. Try again soon."}, status_code=409)
 
     choice = part6.selection(browser, sbs)
@@ -93,14 +89,13 @@ async def api_task(request: Request):
     return {"ok": True, "job": jid}
 
 
-# The tasks that are running now (only these; finished tasks are not listed).
 @app.get("/api/jobs")
 async def api_jobs():
     return {"jobs": [{"id": j["id"], "task": j["task"][:80], "running": True}
                      for j in hub.jobs.values() if not j["done"]]}
 
 
-# The AI picked in the chat (GPT or Claude). Used for the next task.
+# The AI picked at the top of the chat. Used for the next task.
 @app.post("/api/model")
 async def api_model(request: Request):
     body = await get_json(request)
@@ -109,7 +104,28 @@ async def api_model(request: Request):
     return {"ok": True, "ai": ai}
 
 
-# A file the user picked with the + button. The page sends it as base64; it waits for the next message.
+# The model picked next to a website in the ⋮ panel. It changes the model of that one task.
+@app.post("/api/job_model")
+async def api_job_model(request: Request):
+    body = await get_json(request)
+    ai = "chat" if str(body.get("ai") or "") == "chat" else "claude"
+    if not hub.set_job_ai(body.get("job"), ai):
+        return JSONResponse({"error": "No such running task."}, status_code=404)
+    return {"ok": True, "ai": ai}
+
+
+# The OTP typed in the ⋮ panel. It goes to the website of that task (Part 3 types it).
+@app.post("/api/job_otp")
+async def api_job_otp(request: Request):
+    body = await get_json(request)
+    code = str(body.get("code") or "").strip()
+    if not code:
+        return JSONResponse({"error": "Type the OTP."}, status_code=400)
+    if not part9.give_otp(str(body.get("job") or ""), code):
+        return JSONResponse({"error": "No OTP is being asked for in this task."}, status_code=409)
+    return {"ok": True}
+
+
 @app.post("/api/upload")
 async def api_upload(request: Request):
     body = await get_json(request)
@@ -120,7 +136,6 @@ async def api_upload(request: Request):
     return {"ok": True, **f}
 
 
-# The Message page: messages to send (one per line) + what kind of message the user waits for, for one task.
 @app.post("/api/message")
 async def api_message(request: Request):
     body = await get_json(request)
@@ -132,7 +147,6 @@ async def api_message(request: Request):
     return {"ok": True}
 
 
-# A reply typed in the chat, with the files sent with it. Goes to the task named by "job" (or the newest one).
 @app.post("/api/reply")
 async def api_reply(request: Request):
     body = await get_json(request)
@@ -140,13 +154,12 @@ async def api_reply(request: Request):
     return {"ok": True}
 
 
-# Live messages for one task's chat page (?job=ID). Without an id, the newest task is used.
 @app.get("/api/events")
 async def api_events(request: Request):
     return hub.attach(request, request.query_params.get("job"))
 
 
-# The work channel: the browser steps (text, picture, page) from Part 9. Only the running tasks' steps are sent.
+# The work channel from Part 9: websites opened, steps, pictures, OTP requests. Never from the AI.
 @app.get("/api/work")
 async def api_work(request: Request):
     return part9.attach(request)
