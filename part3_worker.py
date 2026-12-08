@@ -1,13 +1,15 @@
-"""Part 3: the work on the website, for one task. Part 4 does the browser work. Part 3 only tells Part 9
-what was done: the page that is open, the step that is running now, and the step that is done (with its picture).
-Part 3 never talks to the AI or to the user."""
+"""Part 3: the work on the website, for one task. Part 4 does the browser work. Part 3 tells Part 9:
+the website that opened, each step (running now / done), its picture, and when the website asks for an OTP.
+Part 3 never talks to the AI or to the user directly."""
 import asyncio
+import re
 
 import part4_playwright
 import part9_progress as part9
 
 ADAPTERS = {"playwright": part4_playwright}
 KNOWN = {"goto", "click", "type", "press", "scroll", "read"}
+OTP_WORDS = re.compile(r"\botp\b|one[- ]time|verification code|enter (the )?code", re.I)
 
 # JavaScript that runs inside the page: numbers clickable elements and returns a text snapshot.
 SNAPSHOT = r"""() => {
@@ -24,6 +26,16 @@ SNAPSHOT = r"""() => {
     '\nText:\n' + document.body.innerText.slice(0, 2500);
 }"""
 SCROLL = "() => window.scrollBy(0, window.innerHeight)"
+
+# JavaScript: finds the box where the OTP goes, marks it, and returns a selector for it
+OTP_FIELD_JS = r"""() => {
+  const el = document.querySelector('input[autocomplete="one-time-code"]')
+    || document.querySelector('input[name*="otp" i], input[id*="otp" i]')
+    || [...document.querySelectorAll('input')].find(i => /^(tel|number|text)$/.test(i.type) && (i.maxLength === 6 || i.inputMode === 'numeric'));
+  if (!el) return null;
+  el.setAttribute('data-aib-otp', '1');
+  return '[data-aib-otp="1"]';
+}"""
 
 
 def sel(i):
@@ -52,7 +64,6 @@ def _starting(a: dict) -> str:
 
 
 def _page_line(url: str, title: str) -> str:
-    """The plain line about the page that is open now."""
     name = (title or url or "").strip()[:60]
     return f"पेज: {name}" if name else ""
 
@@ -78,6 +89,22 @@ async def _do(b, a: dict) -> str:
     return "पेज पढ़ा"                                  # read
 
 
+async def _ask_otp(job, b):
+    """The website asks for an OTP: Part 9 shows a box, the user types it, and it is typed into the website."""
+    fut = part9.need_otp(job, "वेबसाइट OTP माँग रही है। कृपया OTP नीचे लिखकर भेजें।")
+    try:
+        code = await asyncio.wait_for(fut, 300)
+    except asyncio.TimeoutError:
+        part9.note(job, "OTP समय पर नहीं मिला, इसलिए यह कदम रुक गया।")
+        raise RuntimeError("OTP not given in time")
+    field = await b.evaluate(OTP_FIELD_JS)
+    if not field:
+        raise RuntimeError("OTP box not found on the website")
+    await b.type(field, code, True)
+    await asyncio.sleep(2)
+    part9.note(job, "OTP वेबसाइट पर भेज दिया गया।")
+
+
 async def perform(job, a):
     """Do one step for this task. Returns a report for Part 2: what was done + the page now."""
     if job["stopped"]:
@@ -94,17 +121,24 @@ async def perform(job, a):
     except Exception:
         part9.fail(job, sid, prefix + "नहीं हो पाया: " + _starting(a))
         raise
+    if a.get("type") == "goto":                         # a website opened: tell the panel (with the model buttons)
+        title = (await b.evaluate("() => document.title")) or ""
+        part9.site(job, b.current_url(), title)
     await asyncio.sleep(1.2)
     if job["stopped"]:
         raise RuntimeError("Stopped")
     shot = await b.screenshot()                         # Part 4 takes the picture (None for private pages)
-    where = _page_line(b.current_url(), "")
-    part9.done(job, sid, prefix + report, picture=shot, where=where)   # the panel shows it with ✓ and its picture
-    return {"report": prefix + report, "page": await b.evaluate(SNAPSHOT)}
+    part9.done(job, sid, prefix + report, picture=shot, where=_page_line(b.current_url(), ""))
+    page = await b.evaluate(SNAPSHOT)
+    if a.get("type") in ("goto", "click") and OTP_WORDS.search(page) and job.get("otp_at") != b.current_url():
+        job["otp_at"] = b.current_url()                 # ask once per page, not again on every step
+        await _ask_otp(job, b)
+        page = await b.evaluate(SNAPSHOT)
+    return {"report": prefix + report, "page": page}
 
 
 def selector_js(i) -> str:
-    """JavaScript (as text) that returns a stable CSS selector for element number i (element numbers can shift later)."""
+    """JavaScript (as text) that returns a stable CSS selector for element number i."""
     try:
         n = int(i)
     except (TypeError, ValueError):
@@ -153,7 +187,7 @@ async def send_chat(job, text):
     sid = part9.start(job, f"संदेश लिख रहा हूँ: {short}")
     try:
         c, b = job["chat"], job["br"]
-        await b.type(c["input"], text, c["send"] is None)     # Enter sends when there is no send button
+        await b.type(c["input"], text, c["send"] is None)
         if c["send"]:
             await b.click(c["send"])
         await asyncio.sleep(1.5)
