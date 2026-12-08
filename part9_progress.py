@@ -4,7 +4,8 @@
 - each browser step (running now / done), and pictures,
 - an OTP request (otp),
 - the stop request: it marks the task as stopped and tells Part 4 to close the browser at once.
-It never goes to the AI, and not through Part 1 (except that the waiting question is released)."""
+It also keeps, per task, the list of websites it opened, so Part 2 can tell the AI how many are running and finished.
+It never goes to the AI directly, and not through Part 1 (except that a waiting question is released)."""
 import asyncio
 import itertools
 import json
@@ -20,6 +21,7 @@ _PICTURES_MAX = 10
 _ids = itertools.count(1)
 _otp_waits: dict[str, asyncio.Future] = {}
 _finished: set[str] = set()
+_sites: dict[str, dict[str, dict]] = {}    # task id -> { website host -> {"ai": model, "done": bool} }
 
 
 def _push(m: dict) -> None:
@@ -35,6 +37,11 @@ def _push(m: dict) -> None:
 def _line(job: dict, sid: int, text: str, done: bool, picture=None, where: str = "", kind: str = "step", ai=None) -> dict:
     return {"role": "work", "kind": kind, "job": job["id"], "id": sid, "text": str(text), "done": done,
             "picture": picture, "where": str(where or ""), "ai": ai or job.get("ai"), "ts": int(time.time() * 1000)}
+
+
+def websites_of(job_id: str) -> dict[str, dict]:
+    """The websites this task opened: { host: {"ai": model, "done": bool} }. Used by Part 2 to tell the AI."""
+    return dict(_sites.get(job_id, {}))
 
 
 def start(job: dict, text: str) -> int:
@@ -55,15 +62,20 @@ def fail(job: dict, sid: int, text: str) -> None:
 
 
 def site(job: dict, host: str, title: str = "", ai=None) -> None:
+    """A website is open for this task: the panel shows it, and the AI is told about it."""
     if job.get("watch"):
         return
+    _sites.setdefault(job["id"], {}).setdefault(host, {"ai": ai or job.get("ai"), "done": False})
     _push(_line(job, next(_ids), host, False, where=host, kind="site", ai=ai))
 
 
 def complete(job: dict, host: str) -> None:
+    """The task that opened this website is finished: the panel marks it complete, and the AI is told."""
     if job.get("watch") or job["id"] in _finished:
         return
     _finished.add(job["id"])
+    for info in _sites.get(job["id"], {}).values():
+        info["done"] = True
     _push(_line(job, next(_ids), host, True, where=host, kind="complete"))
 
 
@@ -87,26 +99,27 @@ def give_otp(job_id: str, code: str) -> bool:
 
 
 def stop(job: dict) -> None:
-    """The user pressed stop: the task is marked stopped, a question it waits for is released,
-    an OTP wait is released, and Part 4 closes the browser at once. The AI is not called again."""
+    """The user pressed stop: the task is marked stopped, a waiting question or OTP is released,
+    and Part 4 closes the browser at once. The AI is not called again."""
     if job.get("stopped"):
         return
     job["stopped"] = True
     w = job.get("waiter")
     if w is not None and not w.done():
-        w.set_result(None)                       # Part 2 sees None and ends the task
+        w.set_result(None)
     fut = _otp_waits.pop(job["id"], None)
     if fut is not None and not fut.done():
         fut.set_result("")
     _push(_line(job, next(_ids), "काम रोक दिया गया।", True, kind="note"))
     br = job.get("br")
     if br is not None:
-        asyncio.get_running_loop().create_task(br.stop())   # Part 4: close the browser now
+        asyncio.get_running_loop().create_task(br.stop())
 
 
 def clear() -> None:
     _recent.clear()
     _finished.clear()
+    _sites.clear()
 
 
 def attach(request: Request) -> StreamingResponse:
