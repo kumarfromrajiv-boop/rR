@@ -107,12 +107,6 @@ textarea{min-height:76px;resize:vertical}
 #notechat .msg{max-width:90%}
 #notechat .msg.hl{outline:2px solid var(--warn);outline-offset:2px}
 
-/* Running tasks (the ⋮ button). Tap one to see its steps. */
-.jobitem{display:flex;justify-content:space-between;gap:10px;align-items:center;background:var(--field);border:1px solid var(--line);border-radius:12px;padding:12px;color:var(--ink);font:500 .98rem system-ui,sans-serif;cursor:pointer;text-align:left;width:100%;min-width:0}
-.jobitem.on{border-color:var(--blue)}
-.jobitem .jt{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.jobitem .js{color:var(--muted);font-size:.8rem;flex:none}
-
 /* Work status sheet: the steps of the chosen task */
 .statusline{font-weight:600;margin:0 0 4px}
 .sumlist{display:grid;gap:14px;max-height:55vh;overflow-y:auto}
@@ -194,13 +188,11 @@ textarea{min-height:76px;resize:vertical}
   </div>
 </div>
 
-<!-- Running tasks (the ⋮ button): opens from the right side, only when a task is running. The steps of the tapped task show below. -->
+<!-- The ⋮ panel: opens from the right side. It shows only what Part 9 sends (/api/work). -->
 <div id="sumbg" class="drawerbg" hidden></div>
 <aside id="sum" class="drawer right" hidden aria-label="चल रहे काम">
   <div class="sheethead"><span>चल रहे काम</span><button class="sheetx" id="sumx" type="button" aria-label="Close">✕</button></div>
-  <div id="joblist" class="sumlist"></div>
-  <div class="sheethead" style="margin-top:14px"><span id="stitle">कदम</span></div>
-  <div id="sumlist" class="sumlist"></div>
+  <div id="sumlist" class="sumlist" style="flex:1;max-height:none;align-content:start"></div>
 </aside>
 
 <!-- Notifications: the list, and one notification with its whole chat and a text-only reply -->
@@ -623,82 +615,16 @@ function listen() {
   };
 }
 
-// ---- The browser steps of the task on screen (/api/work?job=ID). Shown only from the ⋮ list. ----
-function openWork() {
-  if (workES) { workES.close(); workES = null; }
-  if (!jobId) return;
-  workES = new EventSource('/api/work?job=' + encodeURIComponent(jobId));
-  workES.onopen = () => { workLines = new Map(); renderLiveCard(); };
-  workES.onmessage = e => {
-    const m = JSON.parse(e.data);
-    if (m.role !== 'work') return;
-    workLines.set(m.id, { text: m.text, done: !!m.done });
-    renderLiveCard();
-  };
-}
-
 // The work card stays out of the chat. Only the ⋮ sheet shows steps. This only refreshes it while open.
 function renderLiveCard() {
   $('#log').querySelectorAll('.wcard').forEach(x => x.remove());
   if (!$('#sum').hidden) renderSteps();
 }
 
-// ---- The ⋮ sheet: only the tasks that are running now, and the steps of the one you tap ----
-let listJobs = [];       // the running tasks, from the server
-let stepsOf = null;      // the running task whose steps are shown (null = none picked)
-
-async function refreshJobs() {
-  try {
-    const r = await fetch('/api/jobs');
-    listJobs = ((await r.json()).jobs || []).filter(j => j.running);   // only the tasks running now
-  } catch (e) { listJobs = []; }
-  if (stepsOf && !listJobs.some(j => j.id === stepsOf)) stepsOf = null;   // the task finished: close its steps
-  renderJobs();
-  renderSteps();
-}
-
-function renderJobs() {
-  const list = $('#joblist');
-  list.innerHTML = '';
-  listJobs.slice().reverse().forEach(j => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'jobitem' + (j.id === stepsOf ? ' on' : '');
-    const t = document.createElement('span'); t.className = 'jt'; t.textContent = j.task;
-    const s = document.createElement('span'); s.className = 'js'; s.textContent = 'चल रहा है';
-    b.appendChild(t); b.appendChild(s);
-    b.addEventListener('click', () => pickJob(j.id));
-    list.appendChild(b);
-  });
-}
-
-// Shows the steps of one running task (its own work stream, read from the server's memory for that task)
-async function pickJob(id) {
-  stepsOf = id;
-  renderJobs();
-  $('#stitle').textContent = 'कदम';
-  workLines = new Map();
-  renderSteps();
-  if (workES) workES.close();
-  workES = new EventSource('/api/work?job=' + encodeURIComponent(id));
-  workES.onmessage = e => {
-    const m = JSON.parse(e.data);
-    if (m.role !== 'work') return;
-    workLines.set(m.id, { text: m.text, done: !!m.done });
-    renderSteps();
-  };
-}
-
+// ---- The ⋮ panel: only the browser steps from Part 9 (/api/work) ----
 function renderSteps() {
   const list = $('#sumlist');
   list.innerHTML = '';
-  const running = !!stepsOf && listJobs.some(j => j.id === stepsOf);
-  $('#stitle').parentElement.hidden = !running;      // the "कदम" heading shows only when a running task is picked
-  if (!running) return;
-  const head = document.createElement('p');
-  head.className = 'statusline';
-  head.textContent = 'यह काम चल रहा है।';
-  list.appendChild(head);
   const items = [...workLines.values()];
   if (!items.length) {
     const p = document.createElement('p'); p.className = 'hint';
@@ -718,13 +644,25 @@ function renderSteps() {
   });
 }
 
-// The ⋮ button: opens only when at least one task is running. If none is running, nothing opens.
-async function openSummary() {
-  await refreshJobs();
-  if (!listJobs.length) return;
+// The ⋮ button: opens the panel and listens to Part 9. Part 9 sends its recent lines again on each connect.
+function openSummary() {
+  closeSummary();
+  workLines = new Map();
   $('#sum').hidden = false; $('#sumbg').hidden = false;
+  renderSteps();
+  workES = new EventSource('/api/work');
+  workES.onopen = () => { workLines = new Map(); renderSteps(); };
+  workES.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.role !== 'work') return;
+    workLines.set(m.id, { text: m.text, done: !!m.done });
+    renderSteps();
+  };
 }
-function closeSummary() { $('#sum').hidden = true; $('#sumbg').hidden = true; }
+function closeSummary() {
+  if (workES) { workES.close(); workES = null; }
+  $('#sum').hidden = true; $('#sumbg').hidden = true;
+}
 
 function stopListening() {
   if (es) { es.close(); es = null; }
@@ -798,8 +736,6 @@ function taskStarted(newJob, target) {
   jobId = newJob;
   curId = target.curId; baseMsgs = target.baseMsgs; curMsgs = []; cut = baseMsgs.length;
   viewOnly = null; fresh = false;
-  workLines = new Map();             // a new task: its browser steps start from empty
-  openWork();
   const c = curId ? loadChats().find(x => x.id === curId) : null;
   $('#ctitle').textContent = c ? (c.title || 'चैट') : 'AI Browser';
   showAsk(null);
