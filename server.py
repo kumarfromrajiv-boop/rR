@@ -95,7 +95,6 @@ async def api_jobs():
                      for j in hub.jobs.values() if not j["done"]]}
 
 
-# The AI picked at the top of the chat. Used for the next task.
 @app.post("/api/model")
 async def api_model(request: Request):
     body = await get_json(request)
@@ -104,7 +103,6 @@ async def api_model(request: Request):
     return {"ok": True, "ai": ai}
 
 
-# The model picked next to a website in the ⋮ panel. It changes the model of that one task.
 @app.post("/api/job_model")
 async def api_job_model(request: Request):
     body = await get_json(request)
@@ -114,7 +112,6 @@ async def api_job_model(request: Request):
     return {"ok": True, "ai": ai}
 
 
-# The OTP typed in the ⋮ panel. It goes to the website of that task (Part 3 types it).
 @app.post("/api/job_otp")
 async def api_job_otp(request: Request):
     body = await get_json(request)
@@ -123,6 +120,17 @@ async def api_job_otp(request: Request):
         return JSONResponse({"error": "Type the OTP."}, status_code=400)
     if not part9.give_otp(str(body.get("job") or ""), code):
         return JSONResponse({"error": "No OTP is being asked for in this task."}, status_code=409)
+    return {"ok": True}
+
+
+# The stop button (■): stops the task at once. Part 9 tells Part 4 to close the browser; the AI is not called again.
+@app.post("/api/stop")
+async def api_stop(request: Request):
+    body = await get_json(request)
+    job = hub.get(body.get("job") or None)
+    if job is None or job["done"]:
+        return JSONResponse({"error": "No such running task."}, status_code=404)
+    part9.stop(job)
     return {"ok": True}
 
 
@@ -159,7 +167,6 @@ async def api_events(request: Request):
     return hub.attach(request, request.query_params.get("job"))
 
 
-# The work channel from Part 9: websites opened, steps, pictures, OTP requests. Never from the AI.
 @app.get("/api/work")
 async def api_work(request: Request):
     return part9.attach(request)
