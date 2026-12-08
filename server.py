@@ -89,9 +89,12 @@ async def api_task(request: Request):
     return {"ok": True, "job": jid}
 
 
+# The tasks that are running now: name and time asked, and the most tasks the server can run at once (max).
 @app.get("/api/jobs")
 async def api_jobs():
-    return {"jobs": [{"id": j["id"], "task": j["task"][:80], "running": True}
+    return {"max": hub.MAX_JOBS,
+            "jobs": [{"id": j["id"], "task": j["task"][:80], "name": j.get("name", ""),
+                      "asked_at": j.get("asked_at", 0), "running": True}
                      for j in hub.jobs.values() if not j["done"]]}
 
 
