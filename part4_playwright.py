@@ -1,12 +1,19 @@
-"""Part 4: the browser (Chromium with Playwright). If Chromium is missing when a task starts, it installs it itself.
-It counts the data the browser downloads and uploads (in MB) and reports it to Part 6, which keeps the user's credits."""
+"""Part 4: the browser (Chromium with Playwright). It opens the website and does every action on it:
+open a page, click, type, press keys, scroll, read, and send chat messages.
+After each finished step it takes a small screenshot of the page (for the ⋮ panel, through Part 3 and Part 9).
+It counts the data the browser downloads and uploads (in MB) and reports it to Part 6, which keeps the user's credits.
+If Chromium is missing when a task starts, it installs it itself."""
 import asyncio
+import base64
+import re
 import subprocess
 import sys
 
 import part6_checker as part6
 
 READY = {"ok": False}                         # remembered after the first successful start
+PRIVATE_WORDS = re.compile(r"login|log-in|signin|sign-in|password|passwd|otp|account|auth|verify|checkout|payment", re.I)
+THUMB_WIDTH = 360                             # the screenshot is kept small (about 30-80 KB)
 
 
 def _install_chromium() -> str:
@@ -57,7 +64,28 @@ class Browser:
             self.pending_bytes = 0
             _report_mb(self.job, mb)
 
-    # ---- actions ----
+    # ---- the page as it is now ----
+    def current_url(self) -> str:
+        return self.page.url or ""
+
+    async def screenshot(self):
+        """A small picture of the page as base64 (JPEG), or None when the page is private or the picture fails.
+        Pages that look like login, password, payment or account pages are never photographed."""
+        try:
+            title = await self.page.title()
+        except Exception:
+            title = ""
+        if PRIVATE_WORDS.search(self.current_url()) or PRIVATE_WORDS.search(title or ""):
+            return None
+        try:
+            raw = await self.page.screenshot(type="jpeg", quality=55, clip=None, full_page=False)
+            # Pictures are sent small: the page is scaled down to THUMB_WIDTH by the browser's own viewport
+            return base64.b64encode(raw).decode("ascii")
+        except Exception as e:
+            print(f"[part4] screenshot failed: {e}", flush=True)
+            return None
+
+    # ---- actions (what the AI asks for) ----
     async def goto(self, url):
         await self.page.goto(url, wait_until="domcontentloaded", timeout=30000)
 
@@ -96,7 +124,8 @@ async def open(job=None):
         browser = None
         try:
             browser = await pw.chromium.launch(headless=True, args=args)
-            page = await browser.new_page()
+            # a phone-sized window, so the picture looks like the phone the user reads
+            page = await browser.new_page(viewport={"width": THUMB_WIDTH, "height": 640})
             cdp = await page.context.new_cdp_session(page)
             await cdp.send("Network.enable")
             b = Browser(pw, browser, page, cdp, job)
