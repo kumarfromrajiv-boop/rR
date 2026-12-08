@@ -1,6 +1,5 @@
 # Part 1: talks to the user. Keeps up to MAX_JOBS tasks at once. Each task has its own id, chat messages, questions and files.
 import asyncio
-import functools
 import itertools
 import json
 import re
@@ -12,7 +11,7 @@ from fastapi.responses import StreamingResponse
 import part8_files as part8
 import part9_progress as part9
 
-MAX_JOBS = 25                              # how many tasks may run at the same time (each has its own browser)
+MAX_JOBS = 25
 jobs: dict[str, dict] = {}                 # every task, by its id
 _clients: dict[str, set] = {}              # open chat pages, per task id
 _history: dict[str, list] = {}             # the chat messages of each task
@@ -25,12 +24,10 @@ def active() -> list[dict]:
 
 
 def is_busy() -> bool:
-    """True when MAX_JOBS tasks are already running (the server then refuses a new task)."""
     return len(active()) >= MAX_JOBS
 
 
 def latest_id():
-    """The newest task's id (used when a page does not say which task it means)."""
     return next(reversed(jobs), None)
 
 
@@ -66,7 +63,6 @@ def state(job: dict) -> None:
 
 
 def attach(request: Request, job_id=None) -> StreamingResponse:
-    """The chat page listens to one task (job_id), or to the newest one when no id is given."""
     job = get(job_id)
     jid = job["id"] if job else None
     q: asyncio.Queue = asyncio.Queue()
@@ -93,7 +89,6 @@ def attach(request: Request, job_id=None) -> StreamingResponse:
 
 
 def start(info: dict, run) -> str:
-    """Starts a new task next to the others. Returns its id."""
     jid = f"j{next(_ids)}"
     job = {**info, "id": jid, "stopped": False, "pending": [], "br": None, "done": False,
            "waiter": None, "pending_ask": None, "tokens": 0}
@@ -108,15 +103,16 @@ async def _run(job: dict, run) -> None:
     hub = SimpleNamespace(
         say=lambda t: say(job, t),
         step=lambda t: step(job, t),
+        finish=lambda t: finish(job, t),
         ask=lambda q, questions=None: ask(job, q, questions),
     )
     try:
         await run(job, hub)
     except Exception as e:
-        print(f"[part1] task {job['id']} failed: {e}", flush=True)     # technical reason: server log only
+        print(f"[part1] task {job['id']} failed: {e}", flush=True)
         hi = bool(re.search(r"[\u0900-\u097F]", str(job.get("task", ""))))
-        say(job, "कुछ गड़बड़ हो गई और काम रुक गया। कृपया फिर से कोशिश कीजिए।" if hi
-            else "Something went wrong and the task stopped. Please try again.")
+        finish(job, "कुछ गड़बड़ हो गई और काम रुक गया। कृपया फिर से कोशिश कीजिए।" if hi
+               else "Something went wrong and the task stopped. Please try again.")
     finally:
         job["done"] = True
         job["waiter"] = None
@@ -125,13 +121,22 @@ async def _run(job: dict, run) -> None:
 
 
 def set_ai(ai: str) -> None:
-    """The AI picked in the chat: used for the next task. Running tasks keep the AI they started with."""
+    """The AI picked in the chat: used for the next task."""
     global default_ai
     default_ai = ai
 
 
+def set_job_ai(job_id, ai: str) -> bool:
+    """The model picked next to a website in the ⋮ panel: this task uses it from its next AI call on."""
+    job = jobs.get(str(job_id or ""))
+    if job is None or job["done"]:
+        return False
+    job["ai"] = ai
+    emit(job["id"], "step", "AI बदल दिया गया: " + ("Claude (Haiku 5.5)" if ai == "claude" else "AI चैट (GPT 5.6 Sol)"))
+    return True
+
+
 def reply(text: str, file_ids=None, job_id=None) -> None:
-    """The user answered (the question box or the chat) and/or sent files, for one task."""
     job = get(job_id)
     text = str(text or "").strip()
     files = part8.take(file_ids)
@@ -162,9 +167,13 @@ def step(job: dict, t) -> None:
     emit(job["id"], "step", str(t))
 
 
+def finish(job: dict, t) -> None:
+    """The task is done (or a 'tell me when' condition happened). The page shows a notification for this."""
+    emit(job["id"], "done", str(t))
+
+
 async def ask(job: dict, q, questions=None):
-    """The AI asks the user. The question box appears ONLY when the AI sent 'questions'
-    (a private detail such as a login, a password, an API key). Any other question goes to the chat only."""
+    """The AI asks the user. The question box appears ONLY when the AI sent 'questions'."""
     say(job, q)
     qs = []
     for x in (questions or [])[:5]:
@@ -181,7 +190,6 @@ async def ask(job: dict, q, questions=None):
 
 
 def set_plan(job_id, plan: dict) -> bool:
-    """The user filled in the Message page for one task: keep the plan for that task."""
     job = get(job_id)
     if job is None or job["done"]:
         return False
