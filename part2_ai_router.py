@@ -1,5 +1,6 @@
 # Part 2: talks to AI (aicredits.in) and sends the answer to the part the AI names.
 # Every task has its own AI, key and model (taken from the task itself), so many tasks can run at the same time.
+# The AI is told, on every call, how many websites this task has opened and how many are finished.
 import asyncio
 import json
 import os
@@ -9,6 +10,7 @@ import httpx
 
 import part3_worker as part3
 import part8_files as part8
+import part9_progress as part9
 
 BASE = os.getenv("AI_BASE_URL") or "https://api.aicredits.in/v1"
 MODEL = os.getenv("AI_MODEL") or "claude-haiku-5.5"                  # Claude (Haiku 5.5)
@@ -49,6 +51,8 @@ Reply ONLY with JSON: {"to":"part3" or "part1","message":"short text","action":{
 - If you get "MESSAGE PLAN", the user wants messages sent in this website's chat. Reply with {"to":"part3","action":{"type":"chat_setup","input_id":N,"send_id":M}}
   where N is the chat message box and M is the send button (null if pressing Enter sends). If you get "MESSAGE CHECK", the user wants to know whether a certain kind
   of message has arrived in the chat: reply {"to":"part1","notify":true,"message":"<what arrived, in plain language>"} if yes, otherwise {"to":"part3","action":{"type":"read"}}.
+- WEBSITES OF THIS TASK: the user message may say how many websites this task has opened ("WEBSITES: ..."), which are still
+  running and which are finished. Use this to know where the task stands. Do not repeat this list to the user unless they ask.
 Actions: {"type":"goto","url":""} {"type":"click","id":N} {"type":"type","id":N,"text":"","enter":false}
 {"type":"press","key":"Enter"} {"type":"scroll"} {"type":"read"} {"type":"done"} {"type":"chat_setup","input_id":N,"send_id":M}
 The browser starts closed: your first action must be goto with the website address (the user's, or the one you chose), and only after the user said yes.
@@ -84,13 +88,12 @@ MSG = {
         "press": "Pressing a key", "scroll": "Scrolling down", "read": "Reading the page",
     },
 }
-WATCH_POLLS = 30        # how many times to look for the message the user waits for
-WATCH_EVERY = 3.0       # seconds between two looks
+WATCH_POLLS = 30
+WATCH_EVERY = 3.0
 ACTION_KEY = {"goto": "open", "click": "click", "type": "type", "press": "press", "scroll": "scroll"}
 
 
 def chosen_ai(job: dict) -> str:
-    """The AI this task uses: 'claude' or 'chat'."""
     ai = job.get("ai")
     return ai if ai in AI_MODELS else "claude"
 
@@ -100,7 +103,6 @@ def chosen_model(job: dict) -> str:
 
 
 def key_for_chosen(job: dict) -> str:
-    """The API key of the AI this task uses: Claude uses AI_API_KEY_CLAUDE, AI चैट uses AI_API_KEY_CHAT."""
     name = AI_KEY_NAMES[chosen_ai(job)]
     key = os.getenv(name) or ""
     if not key:
@@ -108,8 +110,18 @@ def key_for_chosen(job: dict) -> str:
     return key
 
 
+def websites_line(job: dict) -> str:
+    """What the AI is told about this task's websites: how many opened, how many running, how many finished."""
+    sites = part9.websites_of(job["id"])
+    if not sites:
+        return "WEBSITES: none opened yet."
+    running = [h for h, s in sites.items() if not s["done"]]
+    finished = [h for h, s in sites.items() if s["done"]]
+    return (f"WEBSITES: {len(sites)} opened. Still running: {', '.join(running) or 'none'}. "
+            f"Finished: {', '.join(finished) or 'none'}.")
+
+
 async def ask(messages: list[dict], job: dict) -> str:
-    """One call to the AI for this task. The AI's token use is added to the task (for Part 6 later)."""
     async with httpx.AsyncClient(timeout=60) as client:
         r = await client.post(
             BASE + "/chat/completions",
@@ -134,8 +146,9 @@ def parse(t: str):
         return None
 
 
-# Route check: the AI answer must name part1 or part3. If not, ask the AI again.
 async def route(msgs: list[dict], job: dict) -> dict:
+    """Asks the AI. The websites line is added to the newest user message, so the AI always knows the state."""
+    msgs.append({"role": "user", "content": websites_line(job)})
     for _ in range(3):
         raw = await ask(msgs, job)
         o = parse(raw)
@@ -148,7 +161,6 @@ async def route(msgs: list[dict], job: dict) -> dict:
 
 
 def split_steps(text) -> list[str]:
-    """The user's 'Step by step' text -> list of steps (one per line, numbers/bullets removed)."""
     out = []
     for line in (text or "").splitlines():
         line = re.sub(r"^\s*(?:\d+[.)]|[-*•])\s*", "", line).strip()
@@ -158,31 +170,26 @@ def split_steps(text) -> list[str]:
 
 
 def lang_of(job: dict) -> str:
-    """'hi' if the user wrote in Hindi (Devanagari), otherwise 'en'."""
     text = " ".join(str(job.get(k) or "") for k in ("task", "how", "steps"))
     return "hi" if re.search(r"[\u0900-\u097F]", text) else "en"
 
 
 def human(a: dict, T: dict) -> str:
-    """Plain-language line for an action (used when the AI gave no message)."""
     return T[ACTION_KEY.get(a.get("type"), "read")]
 
 
 def _page_of(res, label: str):
-    """(technical report, page text) from part3.perform's answer (new or old style)."""
     return (res["report"], res["page"]) if isinstance(res, dict) else (label, str(res))
 
 
 async def handle_plan(job: dict, hub, msgs: list, T: dict) -> None:
-    """The Message page: part3 sends the user's messages one by one (no AI for each one), then the AI checks
-    whether the kind of message the user waits for has arrived. Part 3 reports each sent message itself (Part 9)."""
     plan, job["msg_plan"] = job["msg_plan"], None
     n_send = len(plan["send"])
     if n_send:
         hub.say(T["plan_ok"].format(n=n_send))
     if n_send:
         job["chat"] = None
-        for _ in range(5):                                  # 1. the AI finds the message box (once)
+        for _ in range(5):
             if job["stopped"]:
                 return
             msgs.append({"role": "user", "content": "MESSAGE PLAN: the user wants messages sent, one by one, in this website's chat. "
@@ -193,7 +200,7 @@ async def handle_plan(job: dict, hub, msgs: list, T: dict) -> None:
                 if a.get("type") == "chat_setup":
                     await part3.chat_setup(job, a)
                     break
-                res = await part3.perform(job, a or {"type": "read"})   # anything else: do it, then try again
+                res = await part3.perform(job, a or {"type": "read"})
                 report, page = _page_of(res, "step")
                 msgs.append({"role": "user", "content": "DONE: " + report + "\nPAGE:\n" + page})
             except Exception as e:
@@ -202,16 +209,16 @@ async def handle_plan(job: dict, hub, msgs: list, T: dict) -> None:
         if not job.get("chat"):
             hub.say(T["no_box"])
             return
-        for i, text in enumerate(plan["send"], 1):          # 2. part3 sends them one by one
+        for i, text in enumerate(plan["send"], 1):
             if job["stopped"]:
                 return
             try:
-                await part3.send_chat(job, text)            # reports "संदेश भेजा" through Part 9
+                await part3.send_chat(job, text)
             except Exception as e:
                 print(f"[part2] sending failed: {e}", flush=True)
                 hub.step("✗ " + T["problem"])
                 break
-    if plan["notify"]:                                      # 3. has the kind of message the user waits for arrived?
+    if plan["notify"]:
         hub.step(T["waiting"].format(c=plan["notify"]))
         last = None
         for _ in range(WATCH_POLLS):
@@ -223,13 +230,13 @@ async def handle_plan(job: dict, hub, msgs: list, T: dict) -> None:
             except Exception as e:
                 print(f"[part2] watching failed: {e}", flush=True)
                 break
-            if page != last:                                # ask the AI only when the page changed
+            if page != last:
                 last = page
                 check = [{"role": "system", "content": SYSTEM},
                          {"role": "user", "content": f'MESSAGE CHECK: has a message like this arrived in the chat? "{plan["notify"]}"\nPAGE:\n{page}'}]
                 o = await route(check, job)
                 if o.get("notify"):
-                    hub.finish(o.get("message") or T["found"])   # what the user asked to be told about: a notification
+                    hub.finish(o.get("message") or T["found"])
                     return
             await asyncio.sleep(WATCH_EVERY)
         hub.say(T["not_found"])
@@ -238,9 +245,9 @@ async def handle_plan(job: dict, hub, msgs: list, T: dict) -> None:
 async def run(job: dict, hub) -> None:
     """Runs one task. Everything it needs (AI, key, model, browser, chat) belongs to this task only."""
     T = MSG[lang_of(job)]
-    steps = split_steps(job.get("steps")) if job.get("step_by_step") else []   # only when the user chose Step by step
+    steps = split_steps(job.get("steps")) if job.get("step_by_step") else []
     steps_text = "\n".join(f"{i}. {t}" for i, t in enumerate(steps, 1)) or "-"
-    idx = 0                                                 # how many of the user's steps are done
+    idx = 0
     msgs = [
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": f"URL: {job['url'] or '-'}\nTask: {job['task']}\n"
@@ -248,14 +255,14 @@ async def run(job: dict, hub) -> None:
     ]
     n = 0
     if steps:
-        hub.step(f"→ {T['step']} 1/{len(steps)}: {steps[0]}")      # part2 -> part1 -> user: first step starts
+        hub.step(f"→ {T['step']} 1/{len(steps)}: {steps[0]}")
     try:
         while n < 40 and not job["stopped"]:
             n += 1
-            while job["pending"]:                           # messages the user sent during the task (with files)
+            while job["pending"]:
                 p = job["pending"].pop(0)
                 msgs.append({"role": "user", "content": part8.to_content("User says: " + p["text"], p["files"])})
-            if job.get("msg_plan") and job.get("br") is not None:      # the user filled in the Message page
+            if job.get("msg_plan") and job.get("br") is not None:
                 await handle_plan(job, hub, msgs, T)
                 msgs.append({"role": "user", "content": "The message plan is done. Continue the task, or reply done if it is finished."})
                 continue
@@ -263,16 +270,16 @@ async def run(job: dict, hub) -> None:
             if job["stopped"]:
                 break
             if o.get("watch"):
-                job["watch"] = True                         # the user asked to be told about something: only then report
+                job["watch"] = True
             action = o.get("action") or {}
-            if action.get("type") == "done":                # the task is done: a notification
+            if action.get("type") == "done":
                 hub.finish(o.get("message") or T["finished"])
                 return
-            if o.get("step_done"):                          # one of the user's steps is finished
+            if o.get("step_done"):
                 if steps and idx < len(steps):
-                    hub.say(T["step_done"].format(n=idx + 1, m=str(o.get("message") or steps[idx])))   # part2 -> part1 -> user
+                    hub.say(T["step_done"].format(n=idx + 1, m=str(o.get("message") or steps[idx])))
                     idx += 1
-                    if idx < len(steps):                    # the next step starts
+                    if idx < len(steps):
                         hub.step(f"→ {T['step']} {idx + 1}/{len(steps)}: {steps[idx]}")
                         msgs.append({"role": "user", "content": f"Step {idx} is done. Now do step {idx + 1}: {steps[idx]}"})
                     else:
@@ -281,29 +288,29 @@ async def run(job: dict, hub) -> None:
                     hub.say(o.get("message") or T["finished"])
                     msgs.append({"role": "user", "content": "The user was told. Continue the task."})
                 continue
-            if o.get("notify"):                             # what the user asked to be told about has happened
+            if o.get("notify"):
                 hub.finish(o.get("message") or T["finished"])
                 msgs.append({"role": "user", "content": "The user was told. Continue the task."})
                 continue
-            if o["to"] == "part1":                          # the AI wants to ask the user (or check with them first)
+            if o["to"] == "part1":
                 a = await hub.ask(o.get("message", ""), o.get("questions"))
                 if a is None:
                     break
-                files = job.pop("answer_files", [])         # files the user sent with the answer
+                files = job.pop("answer_files", [])
                 msgs.append({"role": "user", "content": part8.to_content("User answered: " + a, files)})
                 continue
             action = action or {"type": "read"}
-            job["step_no"] = min(idx + 1, len(steps)) if steps else None   # part3 tags its reports with this
+            job["step_no"] = min(idx + 1, len(steps)) if steps else None
             job["step_total"] = len(steps)
             try:
-                res = await part3.perform(job, action)      # part3 does the work and reports it through Part 9 (not the AI)
-                if isinstance(res, dict):                   # new part3: report + page
+                res = await part3.perform(job, action)
+                if isinstance(res, dict):
                     report, page = res["report"], res["page"]
-                else:                                       # old part3: only the page text
+                else:
                     report, page = str(o.get("message") or human(action, T)), str(res)
-                msgs.append({"role": "user", "content": "DONE: " + report + "\nPAGE:\n" + page})   # technical text: only to the AI
+                msgs.append({"role": "user", "content": "DONE: " + report + "\nPAGE:\n" + page})
             except Exception as e:
-                print(f"[part2] step failed: {e}", flush=True)   # technical error: server log + AI only
+                print(f"[part2] step failed: {e}", flush=True)
                 hub.step("✗ " + T["problem"])
                 msgs.append({"role": "user", "content": "ERROR: " + str(e)})
         if job["stopped"]:
