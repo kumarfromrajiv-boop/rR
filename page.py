@@ -118,14 +118,26 @@ textarea{min-height:76px;resize:vertical}
 #notechat .msg{max-width:90%}
 #notechat .msg.hl{outline:2px solid var(--warn);outline-offset:2px}
 
-/* The ⋮ panel: one card per task. Each card lists its websites, the stop button, and the OTP box. */
+/* The ⋮ panel: a summary box on top, then one card per running task. Each card shows its name and the time it was asked. */
 .sumlist{display:grid;gap:12px;align-content:start}
+.psum{background:var(--field);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:8px}
+.pline{display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:600}
+.legend{display:grid;gap:6px;font-size:.9rem;color:var(--muted);padding-top:6px;border-top:1px solid var(--line)}
+.lrow{display:flex;gap:8px;align-items:center}
+.wtick{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#04060b;flex:none}
+.wtick.blue{background:var(--blue2)}
+.wtick.yellow{background:var(--warn)}
+.wtick.green{background:var(--good)}
 .tcard{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:10px}
-.thead{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.thead{display:grid;gap:4px}
+.trow{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .tname{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.ttime{color:var(--muted);font-size:.85rem;flex:none}
+.tsub{color:var(--muted);font-size:.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tstop{border:1px solid var(--line);background:var(--field);color:var(--ink);border-radius:999px;padding:6px 12px;font:inherit;font-size:.9rem;cursor:pointer;flex:none}
 .wrow{display:grid;gap:8px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--field)}
 .wtop2{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.wleft{display:flex;align-items:center;gap:8px;min-width:0}
 .wname{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .wstate{display:flex;align-items:center;gap:6px;font-size:.9rem;flex:none;color:var(--muted)}
 .spin{width:16px;height:16px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--blue2);animation:spin .9s linear infinite}
@@ -223,7 +235,7 @@ textarea{min-height:76px;resize:vertical}
   </div>
 </div>
 
-<!-- The ⋮ panel: opens from the right side. One card per running task. -->
+<!-- The ⋮ panel: opens from the right side. A summary box, then one card per running task. -->
 <div id="sumbg" class="drawerbg" hidden></div>
 <aside id="sum" class="drawer right" hidden aria-label="चल रहे काम">
   <div class="sheethead"><span>चल रहे काम</span><button class="sheetx" id="sumx" type="button" aria-label="Close">✕</button></div>
@@ -655,11 +667,13 @@ function listen() {
   };
 }
 
-// ---- The ⋮ panel: one card per running task. Each card lists its websites, a stop button, and an OTP box. ----
-// tasks: task id -> { id, websites: Map(host -> {host, ai, done}), otps: Map(id -> line) }
+// ---- The ⋮ panel: a summary box on top, then one card per running task. ----
+// tasks: task id -> { id, name, asked_at, websites: Map(host -> {host, ai, done}), otps: Map(id -> line) }
 const tasks = new Map();
 const modelFor = new Map();   // task id -> the model picked in the panel
 let runningIds = new Set();   // task ids that are still running (from /api/jobs)
+let jobInfo = new Map();      // task id -> {name, asked_at} (from /api/jobs)
+let maxSlots = 25;            // how many tasks the server can run at once (from /api/jobs)
 let openPick = null;          // key (task id + host) of the website whose model menu is open (null = closed)
 let panelTimer = null;
 let openedAt = 0;             // when the panel was opened
@@ -667,14 +681,29 @@ let openedAt = 0;             // when the panel was opened
 async function loadRunning() {
   try {
     const r = await fetch('/api/jobs');
-    runningIds = new Set(((await r.json()).jobs || []).map(j => j.id));
+    const j = await r.json();
+    runningIds = new Set((j.jobs || []).map(x => x.id));
+    jobInfo = new Map((j.jobs || []).map(x => [x.id, { name: x.name, asked_at: x.asked_at }]));
+    if (j.max) maxSlots = j.max;
   } catch (e) { runningIds = new Set(); }
   return runningIds.size;
 }
 
 function taskOf(id) {
-  if (!tasks.has(id)) tasks.set(id, { id, websites: new Map(), otps: new Map() });
+  if (!tasks.has(id)) tasks.set(id, { id, name: '', asked_at: 0, websites: new Map(), otps: new Map() });
   return tasks.get(id);
+}
+
+// The name and the time of a task, from the server (or from a Part 9 line that carries them)
+function fillInfo(t) {
+  const info = jobInfo.get(t.id);
+  if (info) { t.name = info.name || t.name; t.asked_at = info.asked_at || t.asked_at; }
+}
+
+// The time the user asked for the task, as "3:16 PM"
+function timeText(ms) {
+  if (!ms) return '';
+  return new Date(ms).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
 }
 
 function hostOf(u) {
@@ -690,13 +719,64 @@ function addWebsite(m) {
   const host = hostOf(m.where);
   if (!host) return;
   const t = taskOf(m.job);
+  if (m.name) t.name = m.name;
+  if (m.asked_at) t.asked_at = m.asked_at;
   if (!t.websites.has(host)) t.websites.set(host, { host, ai: m.ai || 'claude', done: false });
   if (m.kind === 'complete') t.websites.get(host).done = true;
+}
+
+// Which tick a website gets: green = finished, yellow = work running now, blue = open in the browser.
+function tickOf(t, w) {
+  if (w.done) return 'green';
+  if (runningIds.has(t.id)) return 'yellow';
+  return 'blue';
+}
+
+// The summary box: how many websites are open now, how many tasks can run, and what each tick means.
+function summaryBox() {
+  let open = 0;
+  tasks.forEach(t => { open += t.websites.size; });
+
+  const box = document.createElement('div');
+  box.className = 'psum';
+
+  const l1 = document.createElement('div'); l1.className = 'pline';
+  const a = document.createElement('span'); a.textContent = 'कुल ब्राउज़र पर खुले वेबसाइट';
+  const av = document.createElement('span'); av.textContent = String(open);
+  l1.appendChild(a); l1.appendChild(av);
+  box.appendChild(l1);
+
+  const l2 = document.createElement('div'); l2.className = 'pline';
+  const b = document.createElement('span'); b.textContent = 'कुल खुल सकते हैं';
+  const bv = document.createElement('span'); bv.textContent = String(maxSlots);
+  l2.appendChild(b); l2.appendChild(bv);
+  box.appendChild(l2);
+
+  const legend = document.createElement('div'); legend.className = 'legend';
+  [
+    ['blue', 'नीला ✓: वेबसाइट ब्राउज़र में खुला है'],
+    ['yellow', 'पीला ✓: इस वेबसाइट पर अभी काम चल रहा है'],
+    ['green', 'हरा ✓: काम पूरा हो गया (कंप्लीट)'],
+    [null, 'बिना टिक: वेबसाइट बंद है'],
+  ].forEach(([cls, text]) => {
+    const row = document.createElement('div'); row.className = 'lrow';
+    if (cls) {
+      const tk = document.createElement('span'); tk.className = 'wtick ' + cls; tk.textContent = '✓';
+      row.appendChild(tk);
+    }
+    const s = document.createElement('span'); s.textContent = text;
+    row.appendChild(s);
+    legend.appendChild(row);
+  });
+  box.appendChild(legend);
+  return box;
 }
 
 function renderPanel() {
   const list = $('#sumlist');
   list.innerHTML = '';
+  list.appendChild(summaryBox());
+  tasks.forEach(t => fillInfo(t));
   const cards = [...tasks.values()].filter(t => runningIds.has(t.id) || t.websites.size || t.otps.size);
   if (!cards.length) {
     const p = document.createElement('p'); p.className = 'hint';
@@ -714,9 +794,16 @@ function taskCard(t) {
 
   const head = document.createElement('div');
   head.className = 'thead';
+
+  const row = document.createElement('div'); row.className = 'trow';
   const name = document.createElement('span'); name.className = 'tname';
-  name.textContent = running ? 'काम चल रहा है' : 'काम खत्म हो चुका है';
-  head.appendChild(name);
+  name.textContent = t.name || (running ? 'काम चल रहा है' : 'काम खत्म हो चुका है');
+  row.appendChild(name);
+  if (t.asked_at) {
+    const when = document.createElement('span'); when.className = 'ttime';
+    when.textContent = timeText(t.asked_at);
+    row.appendChild(when);
+  }
   if (running) {
     const stop = document.createElement('button');
     stop.type = 'button'; stop.className = 'tstop'; stop.textContent = '■ रोकें';
@@ -726,8 +813,13 @@ function taskCard(t) {
       await loadRunning();
       renderPanel();
     });
-    head.appendChild(stop);
+    row.appendChild(stop);
   }
+  head.appendChild(row);
+
+  const sub = document.createElement('div'); sub.className = 'tsub';
+  sub.textContent = running ? 'काम चल रहा है' : 'काम खत्म हो चुका है';
+  head.appendChild(sub);
   card.appendChild(head);
 
   if (!t.websites.size) {
@@ -747,8 +839,17 @@ function websiteRow(t, w, running) {
 
   const top = document.createElement('div');
   top.className = 'wtop2';
+
+  const left = document.createElement('div'); left.className = 'wleft';
+  const kind = tickOf(t, w);
+  const tk = document.createElement('span');
+  tk.className = 'wtick ' + kind;
+  tk.textContent = '✓';
+  tk.setAttribute('aria-label', kind === 'green' ? 'कंप्लीट' : kind === 'yellow' ? 'काम चल रहा है' : 'वेबसाइट खुला है');
   const name = document.createElement('span'); name.className = 'wname';
   name.textContent = w.host;
+  left.appendChild(tk); left.appendChild(name);
+
   const state = document.createElement('span');
   if (w.done) {
     state.className = 'wstate wdone';
@@ -760,9 +861,9 @@ function websiteRow(t, w, running) {
     state.appendChild(spin); state.appendChild(s);
   } else {
     state.className = 'wstate';
-    state.textContent = 'बंद';
+    state.textContent = 'खुला है';
   }
-  top.appendChild(name); top.appendChild(state);
+  top.appendChild(left); top.appendChild(state);
   row.appendChild(top);
 
   row.appendChild(modelRow(t, w));
@@ -858,7 +959,7 @@ async function openSummary() {
     else if (m.kind === 'otp') taskOf(m.job).otps.set(m.id, m);
     renderPanel();
   };
-  panelTimer = setInterval(async () => {                    // keeps the state and the ✓ up to date
+  panelTimer = setInterval(async () => {                    // keeps the state and the ticks up to date
     await loadRunning();
     renderPanel();
   }, 2000);
