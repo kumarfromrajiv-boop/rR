@@ -1,10 +1,11 @@
 # Part 2: talks to AI (aicredits.in) and sends the answer to the part the AI names.
 # Every task has its own AI, key and model (taken from the task itself), so many tasks can run at the same time.
-# The AI is told, on every call, how many websites this task has opened and how many are finished.
+# The AI is told, on every call, which task this is (its name and the time it was asked), and how many websites it has opened.
 import asyncio
 import json
 import os
 import re
+import time
 
 import httpx
 
@@ -51,8 +52,9 @@ Reply ONLY with JSON: {"to":"part3" or "part1","message":"short text","action":{
 - If you get "MESSAGE PLAN", the user wants messages sent in this website's chat. Reply with {"to":"part3","action":{"type":"chat_setup","input_id":N,"send_id":M}}
   where N is the chat message box and M is the send button (null if pressing Enter sends). If you get "MESSAGE CHECK", the user wants to know whether a certain kind
   of message has arrived in the chat: reply {"to":"part1","notify":true,"message":"<what arrived, in plain language>"} if yes, otherwise {"to":"part3","action":{"type":"read"}}.
-- WEBSITES OF THIS TASK: the user message may say how many websites this task has opened ("WEBSITES: ..."), which are still
-  running and which are finished. Use this to know where the task stands. Do not repeat this list to the user unless they ask.
+- TASK AND WEBSITES: the user message may say "TASK:" (what this task is and the time it was asked) and "WEBSITES: ..." (how many
+  websites this task has opened, which are still running, which are finished). Use this to know where the task stands.
+  Do not repeat this to the user unless they ask.
 Actions: {"type":"goto","url":""} {"type":"click","id":N} {"type":"type","id":N,"text":"","enter":false}
 {"type":"press","key":"Enter"} {"type":"scroll"} {"type":"read"} {"type":"done"} {"type":"chat_setup","input_id":N,"send_id":M}
 The browser starts closed: your first action must be goto with the website address (the user's, or the one you chose), and only after the user said yes.
@@ -110,6 +112,13 @@ def key_for_chosen(job: dict) -> str:
     return key
 
 
+def task_line(job: dict) -> str:
+    """What the AI is told about this task: its name and the time it was asked."""
+    name = job.get("name") or job.get("task") or "-"
+    when = time.strftime("%I:%M %p", time.localtime(job["asked_at"] / 1000)) if job.get("asked_at") else "-"
+    return f"TASK: {name}. Asked at: {when}."
+
+
 def websites_line(job: dict) -> str:
     """What the AI is told about this task's websites: how many opened, how many running, how many finished."""
     sites = part9.websites_of(job["id"])
@@ -147,8 +156,8 @@ def parse(t: str):
 
 
 async def route(msgs: list[dict], job: dict) -> dict:
-    """Asks the AI. The websites line is added to the newest user message, so the AI always knows the state."""
-    msgs.append({"role": "user", "content": websites_line(job)})
+    """Asks the AI. The task line and the websites line are added, so the AI always knows the task and its state."""
+    msgs.append({"role": "user", "content": task_line(job) + "\n" + websites_line(job)})
     for _ in range(3):
         raw = await ask(msgs, job)
         o = parse(raw)
