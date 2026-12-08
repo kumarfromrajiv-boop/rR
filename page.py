@@ -3,7 +3,7 @@ HTML = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI Browser</title>
 <style>
-:root{--bg:#04060b;--panel:#0a1220;--field:#060b15;--ink:#e8f0ff;--muted:#7f93b5;--line:#1c2d4d;--blue:#2563eb;--blue2:#6aa5ff;--userbg:#1a2b4a;--bad:#ff6b6b;--warn:#ffb454}
+:root{--bg:#04060b;--panel:#0a1220;--field:#060b15;--ink:#e8f0ff;--muted:#7f93b5;--line:#1c2d4d;--blue:#2563eb;--blue2:#6aa5ff;--userbg:#1a2b4a;--bad:#ff6b6b;--warn:#ffb454;--good:#34d399}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -75,6 +75,7 @@ textarea{min-height:76px;resize:vertical}
 .mitem[aria-checked=true] .tick{visibility:visible}
 .round{width:40px;height:40px;border-radius:50%;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:1.3rem;line-height:1;border:1px solid var(--line);background:var(--field);color:var(--ink);cursor:pointer;flex:none}
 .round.send{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
+.round.stop{background:var(--field);border-color:var(--muted);color:var(--ink)}
 .round.mic.on{border-color:var(--bad);color:var(--bad)}
 .round:disabled{opacity:.4;cursor:not-allowed}
 #attach{font-size:.9rem;color:var(--muted);padding:0 4px}
@@ -118,18 +119,24 @@ textarea{min-height:76px;resize:vertical}
 #notechat .msg{max-width:90%}
 #notechat .msg.hl{outline:2px solid var(--warn);outline-offset:2px}
 
-/* The ⋮ panel: the browser steps (from Part 9), websites opened, OTP box */
-.sumlist{display:grid;gap:14px;max-height:none;overflow-y:auto;align-content:start}
-.sumitem{display:flex;gap:12px;align-items:flex-start;color:var(--muted);flex-wrap:wrap}
-.sumitem .d{width:8px;height:8px;border-radius:50%;background:var(--line);margin-top:8px;flex:none}
-.sumitem.done .d{background:var(--blue2)}
-.sumitem.cur{color:var(--ink)}
-.sumitem.cur .d{background:var(--warn)}
-.sumnum{flex:none;min-width:2.2em;color:var(--muted)}
-.sumitem img{width:100%;max-width:220px;border-radius:10px;border:1px solid var(--line);margin-top:6px}
-.sumitem .where{width:100%;color:var(--muted);font-size:.85rem;margin-top:4px}
-.sumitem.site{color:var(--ink);font-weight:600}
-.sumitem.otp{color:var(--ink)}
+/* The ⋮ panel: one card per website opened by a running task */
+.sumlist{display:grid;gap:12px;align-content:start}
+.scard{background:var(--field);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:10px}
+.shead{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.sname{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.sstate{display:flex;align-items:center;gap:6px;font-size:.9rem;flex:none;color:var(--muted)}
+.spin{width:16px;height:16px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--blue2);animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.sdone{color:var(--good);font-weight:600}
+.smodel{position:relative}
+.mpick{width:100%;display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#141417;color:var(--ink);font:inherit;cursor:pointer}
+.mdrop{position:absolute;left:0;right:0;top:calc(100% + 6px);background:#141417;border:1px solid var(--line);border-radius:12px;overflow:hidden;z-index:5;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.mdrop button{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:transparent;color:var(--ink);padding:12px 14px;font:inherit;cursor:pointer;text-align:left}
+.mdrop button+button{border-top:1px solid var(--line)}
+.mdrop .tick{color:var(--blue2);visibility:hidden}
+.mdrop button[aria-checked=true] .tick{visibility:visible}
+.otpbox{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.otpbox input{width:140px}
 
 /* The work card: shows inside the chat, below the newest message, while the task is running */
 .wcard{align-self:flex-start;width:min(92%,560px);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;color:var(--ink)}
@@ -212,7 +219,7 @@ textarea{min-height:76px;resize:vertical}
   </div>
 </div>
 
-<!-- The ⋮ panel: opens from the right side. Only running tasks' steps (Part 9). -->
+<!-- The ⋮ panel: opens from the right side. One card per website of a running task. -->
 <div id="sumbg" class="drawerbg" hidden></div>
 <aside id="sum" class="drawer right" hidden aria-label="चल रहे काम">
   <div class="sheethead"><span>चल रहे काम</span><button class="sheetx" id="sumx" type="button" aria-label="Close">✕</button></div>
@@ -278,6 +285,7 @@ textarea{min-height:76px;resize:vertical}
       <button class="modelbtn" type="button" id="aichat" aria-haspopup="dialog"><span id="modelname">AI चैट (GPT 5.6 Sol)</span><span aria-hidden="true">⌄</span></button>
       <button class="round mic" type="button" id="mic" title="बोलकर लिखें" aria-label="Speak">🎤</button>
       <button class="round send" type="submit" id="send" title="भेजें" aria-label="Send">↑</button>
+      <button class="round stop" type="button" id="stop" title="काम रोकें" aria-label="Stop" hidden>■</button>
     </div>
     <input id="fileAny" type="file" multiple accept="image/*,video/*,text/*,.pdf,.doc,.docx" hidden>
     <input id="filePhoto" type="file" multiple accept="image/*" hidden>
@@ -298,9 +306,8 @@ const PAGES = ['phone', 'notify', 'otp', 'chat'];
 let jobId = null;        // the task on screen now (null = none yet)
 let jobRunning = false;  // is that task running now (from the server)
 let es = null;           // the chat stream of that task
-let workES = null;       // the work stream (Part 9)
-let workLines = new Map();
-const modelFor = new Map();   // task id -> the model picked next to its website
+let workES = null;       // the work stream (Part 9), open only while the ⋮ panel is open
+let otpLines = new Map();   // OTP requests shown in the panel
 
 let curId = null;        // the saved chat on this phone (localStorage) for this task
 let curMsgs = [];        // the messages of this task
@@ -308,6 +315,14 @@ let baseMsgs = [];       // the messages of earlier tasks in the same saved chat
 let viewOnly = null;     // id of an old saved chat on screen (not live)
 let fresh = false;       // a new chat is on screen: nothing is listened to until a task starts
 let cut = 0;             // how many messages of this saved chat came before the current task
+
+// While a task runs, the send button turns into a stop button (■) when the box is empty.
+function updateSendButton() {
+  const empty = !$('#text').value.trim() && !attached.length;
+  const stopShown = jobRunning && jobId && empty;
+  $('#stop').hidden = !stopShown;
+  $('#send').hidden = stopShown;
+}
 
 function show() {
   const p = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'welcome';
@@ -374,11 +389,13 @@ async function takeFiles(input) {
   }
   input.value = '';
   showAttached();
+  updateSendButton();
 }
 ['fileAny', 'filePhoto', 'fileCam'].forEach(id => $('#' + id).addEventListener('change', e => takeFiles(e.target)));
 function showAttached() {
   $('#attach').textContent = attached.length ? '📎 ' + attached.map(a => a.name).join(', ') : '';
 }
+$('#text').addEventListener('input', updateSendButton);
 
 // ---- Model choice in the chat ----
 function openModels() { $('#modelsheet').hidden = false; $('#modelbg').hidden = false; }
@@ -621,7 +638,6 @@ function addLocal(role, text) {
 function renderMsgs(list) {
   $('#log').innerHTML = '';
   list.forEach(m => addLocal(m.role, m.text));
-  renderLiveCard();
 }
 
 // The chat stream of the task on screen (/api/events?job=ID)
@@ -634,8 +650,8 @@ function listen() {
     const m = JSON.parse(e.data);
     if (m.role === 'state') {
       jobRunning = !!m.running;
-      renderLiveCard();
       showAsk(m.ask || null);
+      updateSendButton();
       return;
     }
     const isDone = m.role === 'done';          // a finished task: shown as the AI's message, and it makes a notification
@@ -643,120 +659,200 @@ function listen() {
     curMsgs.push({ role, text: m.text });
     addLocal(role, m.text);
     saveCur();
-    renderLiveCard();
     if (isDone) addNote(m.text);
   };
 }
 
-// The work card stays out of the chat. Only the ⋮ panel shows steps.
-function renderLiveCard() {
-  $('#log').querySelectorAll('.wcard').forEach(x => x.remove());
-  if (!$('#sum').hidden) renderSteps();
+// The stop button (■): stops the running task. The chat keeps what was done so far.
+$('#stop').addEventListener('click', async () => {
+  if (!jobId) return;
+  await post('/api/stop', { job: jobId });
+});
+
+// ---- The ⋮ panel: one card per website opened by a running task. Nothing opens if no task is running. ----
+const sites = new Map();      // key (task id + website) -> { key, job, host, ai }
+const modelFor = new Map();   // task id -> the model picked in the panel
+let runningIds = new Set();   // task ids that are still running (from /api/jobs)
+let openPick = null;          // key of the website whose model menu is open (null = closed)
+let panelTimer = null;
+let openedAt = 0;             // when the panel was opened (older lines are not shown unless their task still runs)
+
+function hostOf(u) {
+  try { return new URL(u).hostname; } catch (e) { return String(u || ''); }
 }
 
-// ---- The ⋮ panel: the browser steps of the tasks running now (Part 9) ----
-function renderSteps() {
+function modelName(ai) {
+  return ai === 'chat' ? 'GPT 5.6 Sol' : 'Haiku 5.5';
+}
+
+async function loadRunning() {
+  try {
+    const r = await fetch('/api/jobs');
+    runningIds = new Set(((await r.json()).jobs || []).map(j => j.id));
+  } catch (e) { runningIds = new Set(); }
+  return runningIds.size;
+}
+
+function addSite(m) {
+  const host = hostOf(m.where);
+  if (!host) return;
+  const key = m.job + '|' + host;
+  if (sites.has(key)) return;
+  sites.set(key, { key, job: m.job, host, ai: m.ai || 'claude' });
+}
+
+function renderPanel() {
   const list = $('#sumlist');
   list.innerHTML = '';
-  const items = [...workLines.values()];
-  if (!items.length) {
+  const cards = [...sites.values()];
+  const otps = [...otpLines.values()];
+  if (!cards.length && !otps.length) {
     const p = document.createElement('p'); p.className = 'hint';
-    p.textContent = 'अभी कोई कदम नहीं।';
+    p.textContent = 'अभी कोई वेबसाइट नहीं खुला है।';
     list.appendChild(p);
     return;
   }
-  items.forEach((x, i) => {
-    const row = document.createElement('div');
-    if (x.kind === 'site') {
-      row.className = 'sumitem site';
-      const head = document.createElement('div');
-      head.style.width = '100%';
-      head.textContent = '🌐 ' + x.text;
-      const pick = document.createElement('div');
-      pick.className = 'row';
-      const cur = modelFor.get(x.job) || x.ai;
-      [['chat', 'GPT 5.6 Sol'], ['claude', 'Haiku 5.5']].forEach(([ai, name]) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = ai === cur ? 'btn' : 'btn alt';
-        b.textContent = name;
-        b.addEventListener('click', async () => {
-          modelFor.set(x.job, ai);
-          await post('/api/job_model', { job: x.job, ai });
-          renderSteps();
-        });
-        pick.appendChild(b);
-      });
-      row.appendChild(head); row.appendChild(pick);
-    } else if (x.kind === 'otp') {
-      row.className = 'sumitem otp';
-      const head = document.createElement('div');
-      head.style.width = '100%';
-      head.textContent = '🔐 ' + x.text;
-      const box = document.createElement('div');
-      box.className = 'row';
-      const inp = document.createElement('input');
-      inp.type = 'text'; inp.inputMode = 'numeric'; inp.maxLength = 6; inp.placeholder = 'OTP';
-      inp.style.width = '140px';
-      const go = document.createElement('button');
-      go.type = 'button'; go.className = 'btn'; go.textContent = 'भेजें';
-      go.addEventListener('click', async () => {
-        const r = await post('/api/job_otp', { job: x.job, code: inp.value.trim() });
-        if (r.ok) { workLines.delete(x.id); renderSteps(); }
-      });
-      box.appendChild(inp); box.appendChild(go);
-      row.appendChild(head); row.appendChild(box);
-    } else {
-      row.className = 'sumitem' + (x.done ? ' done' : ' cur');
-      const num = document.createElement('span'); num.className = 'sumnum'; num.textContent = (i + 1) + '.';
-      const d = document.createElement('span'); d.className = 'd';
-      const t = document.createElement('span');
-      t.textContent = (x.done ? '✓ ' : '… ') + x.text + (x.done ? '' : ' (चालू है)');
-      row.appendChild(num); row.appendChild(d); row.appendChild(t);
-      if (x.picture) {
-        const img = document.createElement('img');
-        img.src = 'data:image/jpeg;base64,' + x.picture;
-        img.alt = 'पेज का फ़ोटो';
-        row.appendChild(img);
-      }
-      if (x.where) {
-        const w = document.createElement('div'); w.className = 'where'; w.textContent = x.where;
-        row.appendChild(w);
-      }
-    }
-    list.appendChild(row);
-  });
+  cards.forEach(s => list.appendChild(siteCard(s)));
+  otps.forEach(x => list.appendChild(otpCard(x)));
 }
 
-// The ⋮ button: opens only when a task is running. Then it listens to Part 9.
+function siteCard(s) {
+  const card = document.createElement('div');
+  card.className = 'scard';
+
+  const head = document.createElement('div');
+  head.className = 'shead';
+  const name = document.createElement('span');
+  name.className = 'sname';
+  name.textContent = s.host;
+  const state = document.createElement('span');
+  if (runningIds.has(s.job)) {
+    state.className = 'sstate';
+    const spin = document.createElement('span'); spin.className = 'spin';
+    const t = document.createElement('span'); t.textContent = 'चल रहा है';
+    state.appendChild(spin); state.appendChild(t);
+  } else {
+    state.className = 'sstate sdone';
+    state.textContent = '✓ कंप्लीट';
+  }
+  head.appendChild(name); head.appendChild(state);
+  card.appendChild(head);
+
+  card.appendChild(modelRow(s));
+  return card;
+}
+
+function modelRow(s) {
+  const wrap = document.createElement('div');
+  wrap.className = 'smodel';
+  const cur = modelFor.get(s.job) || s.ai;
+
+  const pick = document.createElement('button');
+  pick.type = 'button';
+  pick.className = 'mpick';
+  pick.setAttribute('aria-haspopup', 'listbox');
+  const label = document.createElement('span'); label.textContent = modelName(cur);
+  const arrow = document.createElement('span'); arrow.textContent = openPick === s.key ? '▴' : '▾';
+  pick.appendChild(label); pick.appendChild(arrow);
+  pick.addEventListener('click', e => {
+    e.stopPropagation();
+    openPick = openPick === s.key ? null : s.key;
+    renderPanel();
+  });
+  wrap.appendChild(pick);
+
+  if (openPick === s.key) {
+    const drop = document.createElement('div');
+    drop.className = 'mdrop';
+    drop.setAttribute('role', 'listbox');
+    [['chat', 'GPT 5.6 Sol'], ['claude', 'Haiku 5.5']].forEach(([ai, name]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'option');
+      b.setAttribute('aria-checked', String(ai === cur));
+      const t = document.createElement('span'); t.textContent = name;
+      const tick = document.createElement('span'); tick.className = 'tick'; tick.textContent = '✓';
+      b.appendChild(t); b.appendChild(tick);
+      b.addEventListener('click', async e => {
+        e.stopPropagation();
+        modelFor.set(s.job, ai);
+        openPick = null;
+        renderPanel();
+        await post('/api/job_model', { job: s.job, ai });
+      });
+      drop.appendChild(b);
+    });
+    wrap.appendChild(drop);
+  }
+  return wrap;
+}
+
+function otpCard(x) {
+  const card = document.createElement('div');
+  card.className = 'scard';
+  const head = document.createElement('div');
+  head.className = 'shead';
+  const name = document.createElement('span'); name.className = 'sname';
+  name.textContent = '🔐 ' + x.text;
+  head.appendChild(name);
+  card.appendChild(head);
+
+  const box = document.createElement('div');
+  box.className = 'otpbox';
+  const inp = document.createElement('input');
+  inp.type = 'text'; inp.inputMode = 'numeric'; inp.maxLength = 6; inp.placeholder = 'OTP';
+  const go = document.createElement('button');
+  go.type = 'button'; go.className = 'btn'; go.textContent = 'भेजें';
+  go.addEventListener('click', async () => {
+    const r = await post('/api/job_otp', { job: x.job, code: inp.value.trim() });
+    if (r.ok) { otpLines.delete(x.id); renderPanel(); }
+  });
+  box.appendChild(inp); box.appendChild(go);
+  card.appendChild(box);
+  return card;
+}
+
+// The ⋮ button: opens the panel only when a task is running. It then listens to Part 9.
 async function openSummary() {
-  let running = 0;
-  try { running = ((await (await fetch('/api/jobs')).json()).jobs || []).length; } catch (e) {}
+  const running = await loadRunning();
   if (!running) return;
   closeSummary();
-  workLines = new Map();
+  openedAt = Date.now();
+  sites.clear(); otpLines = new Map(); openPick = null;
   $('#sum').hidden = false; $('#sumbg').hidden = false;
-  renderSteps();
+  renderPanel();
   workES = new EventSource('/api/work');
-  workES.onopen = () => { workLines = new Map(); renderSteps(); };
+  workES.onopen = () => { sites.clear(); otpLines = new Map(); renderPanel(); };
   workES.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.role !== 'work') return;
-    workLines.set(m.id, m);
-    renderSteps();
+    if (m.ts < openedAt && !runningIds.has(m.job)) return;   // an old line of a task that is already finished
+    if (m.kind === 'site') addSite(m);
+    else if (m.kind === 'otp') otpLines.set(m.id, m);
+    renderPanel();
   };
+  panelTimer = setInterval(async () => {                    // keeps the spinner and the ✓ up to date
+    await loadRunning();
+    renderPanel();
+  }, 2000);
 }
+
 function closeSummary() {
   if (workES) { workES.close(); workES = null; }
+  if (panelTimer) { clearInterval(panelTimer); panelTimer = null; }
+  sites.clear(); otpLines = new Map(); openPick = null;
   $('#sum').hidden = true; $('#sumbg').hidden = true;
 }
 
+// Tapping anywhere in the panel outside the model menu closes the model menu
+$('#sum').addEventListener('click', e => {
+  if (openPick && !e.target.closest('.smodel')) { openPick = null; renderPanel(); }
+});
+
 function stopListening() {
   if (es) { es.close(); es = null; }
-  if (workES) { workES.close(); workES = null; }
   jobRunning = false; showAsk(null);
-  workLines = new Map();
-  renderLiveCard();
+  updateSendButton();
 }
 
 // ---- Side menu ----
@@ -837,6 +933,7 @@ $('#form').addEventListener('submit', async e => {
     const ids = attached.map(a => a.id);
     attached = []; showAttached();
     $('#text').value = '';
+    updateSendButton();
     await post('/api/reply', { text: t, files: ids, job: jobId });
     return;
   }
@@ -876,6 +973,7 @@ else {
     const said = Array.from(e.results).map(r => r[0].transcript).join(' ').trim();
     const t = $('#text');
     t.value = (t.value ? t.value + ' ' : '') + said;
+    updateSendButton();
   };
   rec.onend = () => { listening = false; $('#mic').classList.remove('on'); };
   rec.onerror = () => { listening = false; $('#mic').classList.remove('on'); };
