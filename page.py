@@ -75,7 +75,6 @@ textarea{min-height:76px;resize:vertical}
 .mitem[aria-checked=true] .tick{visibility:visible}
 .round{width:40px;height:40px;border-radius:50%;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:1.3rem;line-height:1;border:1px solid var(--line);background:var(--field);color:var(--ink);cursor:pointer;flex:none}
 .round.send{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
-.round.stop{background:var(--field);border-color:var(--muted);color:var(--ink)}
 .round.mic.on{border-color:var(--bad);color:var(--bad)}
 .round:disabled{opacity:.4;cursor:not-allowed}
 #attach{font-size:.9rem;color:var(--muted);padding:0 4px}
@@ -119,15 +118,19 @@ textarea{min-height:76px;resize:vertical}
 #notechat .msg{max-width:90%}
 #notechat .msg.hl{outline:2px solid var(--warn);outline-offset:2px}
 
-/* The ⋮ panel: one card per website opened by a running task */
+/* The ⋮ panel: one card per task. Each card lists its websites, the stop button, and the OTP box. */
 .sumlist{display:grid;gap:12px;align-content:start}
-.scard{background:var(--field);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:10px}
-.shead{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.sname{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.sstate{display:flex;align-items:center;gap:6px;font-size:.9rem;flex:none;color:var(--muted)}
+.tcard{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:10px}
+.thead{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.tname{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.tstop{border:1px solid var(--line);background:var(--field);color:var(--ink);border-radius:999px;padding:6px 12px;font:inherit;font-size:.9rem;cursor:pointer;flex:none}
+.wrow{display:grid;gap:8px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--field)}
+.wtop2{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.wname{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.wstate{display:flex;align-items:center;gap:6px;font-size:.9rem;flex:none;color:var(--muted)}
 .spin{width:16px;height:16px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--blue2);animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-.sdone{color:var(--good);font-weight:600}
+.wdone{color:var(--good);font-weight:600}
 .smodel{position:relative}
 .mpick{width:100%;display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#141417;color:var(--ink);font:inherit;cursor:pointer}
 .mdrop{position:absolute;left:0;right:0;top:calc(100% + 6px);background:#141417;border:1px solid var(--line);border-radius:12px;overflow:hidden;z-index:5;box-shadow:0 8px 24px rgba(0,0,0,.5)}
@@ -137,6 +140,7 @@ textarea{min-height:76px;resize:vertical}
 .mdrop button[aria-checked=true] .tick{visibility:visible}
 .otpbox{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .otpbox input{width:140px}
+.aimsg{font-size:.9rem;color:var(--muted)}
 
 /* The work card: shows inside the chat, below the newest message, while the task is running */
 .wcard{align-self:flex-start;width:min(92%,560px);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;color:var(--ink)}
@@ -219,7 +223,7 @@ textarea{min-height:76px;resize:vertical}
   </div>
 </div>
 
-<!-- The ⋮ panel: opens from the right side. One card per website of a running task. -->
+<!-- The ⋮ panel: opens from the right side. One card per running task. -->
 <div id="sumbg" class="drawerbg" hidden></div>
 <aside id="sum" class="drawer right" hidden aria-label="चल रहे काम">
   <div class="sheethead"><span>चल रहे काम</span><button class="sheetx" id="sumx" type="button" aria-label="Close">✕</button></div>
@@ -285,7 +289,6 @@ textarea{min-height:76px;resize:vertical}
       <button class="modelbtn" type="button" id="aichat" aria-haspopup="dialog"><span id="modelname">AI चैट (GPT 5.6 Sol)</span><span aria-hidden="true">⌄</span></button>
       <button class="round mic" type="button" id="mic" title="बोलकर लिखें" aria-label="Speak">🎤</button>
       <button class="round send" type="submit" id="send" title="भेजें" aria-label="Send">↑</button>
-      <button class="round stop" type="button" id="stop" title="काम रोकें" aria-label="Stop" hidden>■</button>
     </div>
     <input id="fileAny" type="file" multiple accept="image/*,video/*,text/*,.pdf,.doc,.docx" hidden>
     <input id="filePhoto" type="file" multiple accept="image/*" hidden>
@@ -315,14 +318,6 @@ let baseMsgs = [];       // the messages of earlier tasks in the same saved chat
 let viewOnly = null;     // id of an old saved chat on screen (not live)
 let fresh = false;       // a new chat is on screen: nothing is listened to until a task starts
 let cut = 0;             // how many messages of this saved chat came before the current task
-
-// While a task runs, the send button turns into a stop button (■) when the box is empty.
-function updateSendButton() {
-  const empty = !$('#text').value.trim() && !attached.length;
-  const stopShown = jobRunning && jobId && empty;
-  $('#stop').hidden = !stopShown;
-  $('#send').hidden = stopShown;
-}
 
 function show() {
   const p = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'welcome';
@@ -389,13 +384,11 @@ async function takeFiles(input) {
   }
   input.value = '';
   showAttached();
-  updateSendButton();
 }
 ['fileAny', 'filePhoto', 'fileCam'].forEach(id => $('#' + id).addEventListener('change', e => takeFiles(e.target)));
 function showAttached() {
   $('#attach').textContent = attached.length ? '📎 ' + attached.map(a => a.name).join(', ') : '';
 }
-$('#text').addEventListener('input', updateSendButton);
 
 // ---- Model choice in the chat ----
 function openModels() { $('#modelsheet').hidden = false; $('#modelbg').hidden = false; }
@@ -533,7 +526,7 @@ function addNote(text) {
   text = String(text || '').trim();
   if (!text) return;
   const notes = loadNotes();
-  if (notes.some(n => n.text === text && n.chat === curId)) return;   // the same message again after a reconnect
+  if (notes.some(n => n.text === text && n.chat === curId)) return;
   notes.unshift({ id: String(Date.now()) + Math.random().toString(36).slice(2, 6), chat: curId, job: jobId,
     title: text.split('\n')[0].slice(0, 40), text, ts: Date.now(), read: false, replies: [] });
   saveNotes(notes);
@@ -651,7 +644,6 @@ function listen() {
     if (m.role === 'state') {
       jobRunning = !!m.running;
       showAsk(m.ask || null);
-      updateSendButton();
       return;
     }
     const isDone = m.role === 'done';          // a finished task: shown as the AI's message, and it makes a notification
@@ -663,27 +655,14 @@ function listen() {
   };
 }
 
-// The stop button (■): stops the running task. The chat keeps what was done so far.
-$('#stop').addEventListener('click', async () => {
-  if (!jobId) return;
-  await post('/api/stop', { job: jobId });
-});
-
-// ---- The ⋮ panel: one card per website opened by a running task. Nothing opens if no task is running. ----
-const sites = new Map();      // key (task id + website) -> { key, job, host, ai }
+// ---- The ⋮ panel: one card per running task. Each card lists its websites, a stop button, and an OTP box. ----
+// tasks: task id -> { id, websites: Map(host -> {host, ai, done}), otps: Map(id -> line) }
+const tasks = new Map();
 const modelFor = new Map();   // task id -> the model picked in the panel
 let runningIds = new Set();   // task ids that are still running (from /api/jobs)
-let openPick = null;          // key of the website whose model menu is open (null = closed)
+let openPick = null;          // key (task id + host) of the website whose model menu is open (null = closed)
 let panelTimer = null;
-let openedAt = 0;             // when the panel was opened (older lines are not shown unless their task still runs)
-
-function hostOf(u) {
-  try { return new URL(u).hostname; } catch (e) { return String(u || ''); }
-}
-
-function modelName(ai) {
-  return ai === 'chat' ? 'GPT 5.6 Sol' : 'Haiku 5.5';
-}
+let openedAt = 0;             // when the panel was opened
 
 async function loadRunning() {
   try {
@@ -693,75 +672,124 @@ async function loadRunning() {
   return runningIds.size;
 }
 
-function addSite(m) {
+function taskOf(id) {
+  if (!tasks.has(id)) tasks.set(id, { id, websites: new Map(), otps: new Map() });
+  return tasks.get(id);
+}
+
+function hostOf(u) {
+  try { return new URL(u).hostname; } catch (e) { return String(u || ''); }
+}
+
+function modelName(ai) {
+  return ai === 'chat' ? 'GPT 5.6 Sol' : 'Haiku 5.5';
+}
+
+// A website line from Part 9 (kind "site", or "complete" when it is finished)
+function addWebsite(m) {
   const host = hostOf(m.where);
   if (!host) return;
-  const key = m.job + '|' + host;
-  if (sites.has(key)) return;
-  sites.set(key, { key, job: m.job, host, ai: m.ai || 'claude' });
+  const t = taskOf(m.job);
+  if (!t.websites.has(host)) t.websites.set(host, { host, ai: m.ai || 'claude', done: false });
+  if (m.kind === 'complete') t.websites.get(host).done = true;
 }
 
 function renderPanel() {
   const list = $('#sumlist');
   list.innerHTML = '';
-  const cards = [...sites.values()];
-  const otps = [...otpLines.values()];
-  if (!cards.length && !otps.length) {
+  const cards = [...tasks.values()].filter(t => runningIds.has(t.id) || t.websites.size || t.otps.size);
+  if (!cards.length) {
     const p = document.createElement('p'); p.className = 'hint';
-    p.textContent = 'अभी कोई वेबसाइट नहीं खुला है।';
+    p.textContent = 'अभी कोई काम नहीं चल रहा।';
     list.appendChild(p);
     return;
   }
-  cards.forEach(s => list.appendChild(siteCard(s)));
-  otps.forEach(x => list.appendChild(otpCard(x)));
+  cards.forEach(t => list.appendChild(taskCard(t)));
 }
 
-function siteCard(s) {
+function taskCard(t) {
   const card = document.createElement('div');
-  card.className = 'scard';
+  card.className = 'tcard';
+  const running = runningIds.has(t.id);
 
   const head = document.createElement('div');
-  head.className = 'shead';
-  const name = document.createElement('span');
-  name.className = 'sname';
-  name.textContent = s.host;
-  const state = document.createElement('span');
-  if (runningIds.has(s.job)) {
-    state.className = 'sstate';
-    const spin = document.createElement('span'); spin.className = 'spin';
-    const t = document.createElement('span'); t.textContent = 'चल रहा है';
-    state.appendChild(spin); state.appendChild(t);
-  } else {
-    state.className = 'sstate sdone';
-    state.textContent = '✓ कंप्लीट';
+  head.className = 'thead';
+  const name = document.createElement('span'); name.className = 'tname';
+  name.textContent = running ? 'काम चल रहा है' : 'काम खत्म हो चुका है';
+  head.appendChild(name);
+  if (running) {
+    const stop = document.createElement('button');
+    stop.type = 'button'; stop.className = 'tstop'; stop.textContent = '■ रोकें';
+    stop.addEventListener('click', async () => {
+      await post('/api/stop', { job: t.id });
+      openPick = null;
+      await loadRunning();
+      renderPanel();
+    });
+    head.appendChild(stop);
   }
-  head.appendChild(name); head.appendChild(state);
   card.appendChild(head);
 
-  card.appendChild(modelRow(s));
+  if (!t.websites.size) {
+    const p = document.createElement('p'); p.className = 'aimsg';
+    p.textContent = 'अभी कोई वेबसाइट नहीं खुला है।';
+    card.appendChild(p);
+  }
+  t.websites.forEach(w => card.appendChild(websiteRow(t, w, running)));
+
+  t.otps.forEach(x => card.appendChild(otpBox(t, x)));
   return card;
 }
 
-function modelRow(s) {
+function websiteRow(t, w, running) {
+  const row = document.createElement('div');
+  row.className = 'wrow';
+
+  const top = document.createElement('div');
+  top.className = 'wtop2';
+  const name = document.createElement('span'); name.className = 'wname';
+  name.textContent = w.host;
+  const state = document.createElement('span');
+  if (w.done) {
+    state.className = 'wstate wdone';
+    state.textContent = '✓ कंप्लीट';
+  } else if (running) {
+    state.className = 'wstate';
+    const spin = document.createElement('span'); spin.className = 'spin';
+    const s = document.createElement('span'); s.textContent = 'चल रहा है';
+    state.appendChild(spin); state.appendChild(s);
+  } else {
+    state.className = 'wstate';
+    state.textContent = 'बंद';
+  }
+  top.appendChild(name); top.appendChild(state);
+  row.appendChild(top);
+
+  row.appendChild(modelRow(t, w));
+  return row;
+}
+
+function modelRow(t, w) {
+  const key = t.id + '|' + w.host;
   const wrap = document.createElement('div');
   wrap.className = 'smodel';
-  const cur = modelFor.get(s.job) || s.ai;
+  const cur = modelFor.get(t.id) || w.ai;
 
   const pick = document.createElement('button');
   pick.type = 'button';
   pick.className = 'mpick';
   pick.setAttribute('aria-haspopup', 'listbox');
   const label = document.createElement('span'); label.textContent = modelName(cur);
-  const arrow = document.createElement('span'); arrow.textContent = openPick === s.key ? '▴' : '▾';
+  const arrow = document.createElement('span'); arrow.textContent = openPick === key ? '▴' : '▾';
   pick.appendChild(label); pick.appendChild(arrow);
   pick.addEventListener('click', e => {
     e.stopPropagation();
-    openPick = openPick === s.key ? null : s.key;
+    openPick = openPick === key ? null : key;
     renderPanel();
   });
   wrap.appendChild(pick);
 
-  if (openPick === s.key) {
+  if (openPick === key) {
     const drop = document.createElement('div');
     drop.className = 'mdrop';
     drop.setAttribute('role', 'listbox');
@@ -770,15 +798,16 @@ function modelRow(s) {
       b.type = 'button';
       b.setAttribute('role', 'option');
       b.setAttribute('aria-checked', String(ai === cur));
-      const t = document.createElement('span'); t.textContent = name;
+      const s = document.createElement('span'); s.textContent = name;
       const tick = document.createElement('span'); tick.className = 'tick'; tick.textContent = '✓';
-      b.appendChild(t); b.appendChild(tick);
+      b.appendChild(s); b.appendChild(tick);
       b.addEventListener('click', async e => {
         e.stopPropagation();
-        modelFor.set(s.job, ai);
+        modelFor.set(t.id, ai);
+        w.ai = ai;
         openPick = null;
         renderPanel();
-        await post('/api/job_model', { job: s.job, ai });
+        await post('/api/job_model', { job: t.id, ai });
       });
       drop.appendChild(b);
     });
@@ -787,14 +816,12 @@ function modelRow(s) {
   return wrap;
 }
 
-function otpCard(x) {
+function otpBox(t, x) {
   const card = document.createElement('div');
-  card.className = 'scard';
+  card.className = 'wrow';
   const head = document.createElement('div');
-  head.className = 'shead';
-  const name = document.createElement('span'); name.className = 'sname';
-  name.textContent = '🔐 ' + x.text;
-  head.appendChild(name);
+  head.className = 'wname';
+  head.textContent = '🔐 ' + x.text;
   card.appendChild(head);
 
   const box = document.createElement('div');
@@ -804,8 +831,8 @@ function otpCard(x) {
   const go = document.createElement('button');
   go.type = 'button'; go.className = 'btn'; go.textContent = 'भेजें';
   go.addEventListener('click', async () => {
-    const r = await post('/api/job_otp', { job: x.job, code: inp.value.trim() });
-    if (r.ok) { otpLines.delete(x.id); renderPanel(); }
+    const r = await post('/api/job_otp', { job: t.id, code: inp.value.trim() });
+    if (r.ok) { t.otps.delete(x.id); renderPanel(); }
   });
   box.appendChild(inp); box.appendChild(go);
   card.appendChild(box);
@@ -818,20 +845,20 @@ async function openSummary() {
   if (!running) return;
   closeSummary();
   openedAt = Date.now();
-  sites.clear(); otpLines = new Map(); openPick = null;
+  tasks.clear(); openPick = null;
   $('#sum').hidden = false; $('#sumbg').hidden = false;
   renderPanel();
   workES = new EventSource('/api/work');
-  workES.onopen = () => { sites.clear(); otpLines = new Map(); renderPanel(); };
+  workES.onopen = () => { tasks.clear(); renderPanel(); };
   workES.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.role !== 'work') return;
     if (m.ts < openedAt && !runningIds.has(m.job)) return;   // an old line of a task that is already finished
-    if (m.kind === 'site') addSite(m);
-    else if (m.kind === 'otp') otpLines.set(m.id, m);
+    if (m.kind === 'site' || m.kind === 'complete') addWebsite(m);
+    else if (m.kind === 'otp') taskOf(m.job).otps.set(m.id, m);
     renderPanel();
   };
-  panelTimer = setInterval(async () => {                    // keeps the spinner and the ✓ up to date
+  panelTimer = setInterval(async () => {                    // keeps the state and the ✓ up to date
     await loadRunning();
     renderPanel();
   }, 2000);
@@ -840,7 +867,7 @@ async function openSummary() {
 function closeSummary() {
   if (workES) { workES.close(); workES = null; }
   if (panelTimer) { clearInterval(panelTimer); panelTimer = null; }
-  sites.clear(); otpLines = new Map(); openPick = null;
+  tasks.clear(); openPick = null;
   $('#sum').hidden = true; $('#sumbg').hidden = true;
 }
 
@@ -852,7 +879,6 @@ $('#sum').addEventListener('click', e => {
 function stopListening() {
   if (es) { es.close(); es = null; }
   jobRunning = false; showAsk(null);
-  updateSendButton();
 }
 
 // ---- Side menu ----
@@ -933,7 +959,6 @@ $('#form').addEventListener('submit', async e => {
     const ids = attached.map(a => a.id);
     attached = []; showAttached();
     $('#text').value = '';
-    updateSendButton();
     await post('/api/reply', { text: t, files: ids, job: jobId });
     return;
   }
@@ -973,7 +998,6 @@ else {
     const said = Array.from(e.results).map(r => r[0].transcript).join(' ').trim();
     const t = $('#text');
     t.value = (t.value ? t.value + ' ' : '') + said;
-    updateSendButton();
   };
   rec.onend = () => { listening = false; $('#mic').classList.remove('on'); };
   rec.onerror = () => { listening = false; $('#mic').classList.remove('on'); };
