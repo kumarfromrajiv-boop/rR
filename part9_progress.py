@@ -1,6 +1,10 @@
-"""Part 9: the work channel. Part 3 reports to it: a website that opened (with the model choice),
-each browser step (running now / done), the page picture, and a request for an OTP.
-It sends these to the page (page.py) through /api/work. It never goes to the AI, and not through Part 1."""
+"""Part 9: the work channel. It carries what Part 3 and Part 4 report, straight to the page (page.py) through /api/work:
+- a website that is open (its full domain) and the model that task uses (site),
+- when that website's task is complete (complete), only after the task is finished,
+- each browser step (running now / done), and pictures,
+- an OTP request (otp),
+- the stop request: it marks the task as stopped and tells Part 4 to close the browser at once.
+It never goes to the AI, and not through Part 1 (except that the waiting question is released)."""
 import asyncio
 import itertools
 import json
@@ -9,12 +13,13 @@ import time
 from fastapi import Request
 from fastapi.responses import StreamingResponse
 
-_clients: set[asyncio.Queue] = set()      # one queue per open page that listens to the work channel
-_recent: list[dict] = []                  # the last lines, so a page that reconnects sees them again
+_clients: set[asyncio.Queue] = set()
+_recent: list[dict] = []
 _RECENT_MAX = 200
-_PICTURES_MAX = 10                        # only the last 10 pictures are kept
-_ids = itertools.count(1)                 # every line gets its own id
-_otp_waits: dict[str, asyncio.Future] = {}   # task id -> the OTP the page is waiting to send
+_PICTURES_MAX = 10
+_ids = itertools.count(1)
+_otp_waits: dict[str, asyncio.Future] = {}
+_finished: set[str] = set()
 
 
 def _push(m: dict) -> None:
@@ -27,13 +32,12 @@ def _push(m: dict) -> None:
         q.put_nowait(m)
 
 
-def _line(job: dict, sid: int, text: str, done: bool, picture=None, where: str = "", kind: str = "step") -> dict:
+def _line(job: dict, sid: int, text: str, done: bool, picture=None, where: str = "", kind: str = "step", ai=None) -> dict:
     return {"role": "work", "kind": kind, "job": job["id"], "id": sid, "text": str(text), "done": done,
-            "picture": picture, "where": str(where or ""), "ai": job.get("ai"), "ts": int(time.time() * 1000)}
+            "picture": picture, "where": str(where or ""), "ai": ai or job.get("ai"), "ts": int(time.time() * 1000)}
 
 
 def start(job: dict, text: str) -> int:
-    """A browser step is starting: the panel shows it as 'running now'. Returns the step's id."""
     sid = next(_ids)
     if not job.get("watch"):
         _push(_line(job, sid, text, False))
@@ -41,29 +45,33 @@ def start(job: dict, text: str) -> int:
 
 
 def done(job: dict, sid: int, text: str, picture=None, where: str = "") -> None:
-    """The browser step is finished: the panel shows it with ✓, its picture and the page it is on."""
     if not job.get("watch"):
         _push(_line(job, sid, text, True, picture=picture, where=where))
 
 
 def fail(job: dict, sid: int, text: str) -> None:
-    """The browser step did not work: the panel shows it as finished, with the failure text."""
     if not job.get("watch"):
         _push(_line(job, sid, text, True))
 
 
-def site(job: dict, url: str, title: str = "") -> None:
-    """A website opened: the panel shows it, with the model buttons for this task."""
-    _push(_line(job, next(_ids), "वेबसाइट खुला: " + (title or url)[:80], True, where=url, kind="site"))
+def site(job: dict, host: str, title: str = "", ai=None) -> None:
+    if job.get("watch"):
+        return
+    _push(_line(job, next(_ids), host, False, where=host, kind="site", ai=ai))
+
+
+def complete(job: dict, host: str) -> None:
+    if job.get("watch") or job["id"] in _finished:
+        return
+    _finished.add(job["id"])
+    _push(_line(job, next(_ids), host, True, where=host, kind="complete"))
 
 
 def note(job: dict, text: str) -> None:
-    """A plain line for the panel (for example: OTP sent)."""
     _push(_line(job, next(_ids), text, True, kind="note"))
 
 
 def need_otp(job: dict, text: str) -> asyncio.Future:
-    """The website asks for an OTP: the panel shows a box. Returns a future that gets the typed OTP."""
     fut = asyncio.get_running_loop().create_future()
     _otp_waits[job["id"]] = fut
     _push(_line(job, next(_ids), text, False, kind="otp"))
@@ -71,7 +79,6 @@ def need_otp(job: dict, text: str) -> asyncio.Future:
 
 
 def give_otp(job_id: str, code: str) -> bool:
-    """The user typed the OTP in the panel: hand it to Part 3, which types it into the website."""
     fut = _otp_waits.pop(job_id, None)
     if fut is None or fut.done():
         return False
@@ -79,12 +86,30 @@ def give_otp(job_id: str, code: str) -> bool:
     return True
 
 
+def stop(job: dict) -> None:
+    """The user pressed stop: the task is marked stopped, a question it waits for is released,
+    an OTP wait is released, and Part 4 closes the browser at once. The AI is not called again."""
+    if job.get("stopped"):
+        return
+    job["stopped"] = True
+    w = job.get("waiter")
+    if w is not None and not w.done():
+        w.set_result(None)                       # Part 2 sees None and ends the task
+    fut = _otp_waits.pop(job["id"], None)
+    if fut is not None and not fut.done():
+        fut.set_result("")
+    _push(_line(job, next(_ids), "काम रोक दिया गया।", True, kind="note"))
+    br = job.get("br")
+    if br is not None:
+        asyncio.get_running_loop().create_task(br.stop())   # Part 4: close the browser now
+
+
 def clear() -> None:
     _recent.clear()
+    _finished.clear()
 
 
 def attach(request: Request) -> StreamingResponse:
-    """The page opens /api/work to get the lines (only from Part 9, never from the AI)."""
     q: asyncio.Queue = asyncio.Queue()
     for m in _recent:
         q.put_nowait(m)
