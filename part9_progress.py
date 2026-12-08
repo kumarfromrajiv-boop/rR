@@ -4,6 +4,7 @@
 - each browser step (running now / done), and pictures,
 - an OTP request (otp),
 - the stop request: it marks the task as stopped and tells Part 4 to close the browser at once.
+Each line also carries the task's name and the time it was asked, so the panel can show them with the first website.
 It also keeps, per task, the list of websites it opened, so Part 2 can tell the AI how many are running and finished.
 It never goes to the AI directly, and not through Part 1 (except that a waiting question is released)."""
 import asyncio
@@ -36,7 +37,8 @@ def _push(m: dict) -> None:
 
 def _line(job: dict, sid: int, text: str, done: bool, picture=None, where: str = "", kind: str = "step", ai=None) -> dict:
     return {"role": "work", "kind": kind, "job": job["id"], "id": sid, "text": str(text), "done": done,
-            "picture": picture, "where": str(where or ""), "ai": ai or job.get("ai"), "ts": int(time.time() * 1000)}
+            "picture": picture, "where": str(where or ""), "ai": ai or job.get("ai"), "ts": int(time.time() * 1000),
+            "name": job.get("name", ""), "asked_at": job.get("asked_at", 0)}
 
 
 def websites_of(job_id: str) -> dict[str, dict]:
