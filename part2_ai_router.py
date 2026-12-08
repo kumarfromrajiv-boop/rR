@@ -9,7 +9,6 @@ import httpx
 
 import part3_worker as part3
 import part8_files as part8
-import part9_progress as part9
 
 BASE = os.getenv("AI_BASE_URL") or "https://api.aicredits.in/v1"
 MODEL = os.getenv("AI_MODEL") or "claude-haiku-5.5"                  # Claude (Haiku 5.5)
@@ -230,7 +229,7 @@ async def handle_plan(job: dict, hub, msgs: list, T: dict) -> None:
                          {"role": "user", "content": f'MESSAGE CHECK: has a message like this arrived in the chat? "{plan["notify"]}"\nPAGE:\n{page}'}]
                 o = await route(check, job)
                 if o.get("notify"):
-                    hub.say(o.get("message") or T["found"])  # part2 -> part1 -> user
+                    hub.finish(o.get("message") or T["found"])   # what the user asked to be told about: a notification
                     return
             await asyncio.sleep(WATCH_EVERY)
         hub.say(T["not_found"])
@@ -266,8 +265,8 @@ async def run(job: dict, hub) -> None:
             if o.get("watch"):
                 job["watch"] = True                         # the user asked to be told about something: only then report
             action = o.get("action") or {}
-            if action.get("type") == "done":                # finished: AI said part1 -> the user is told
-                hub.say(o.get("message") or T["finished"])
+            if action.get("type") == "done":                # the task is done: a notification
+                hub.finish(o.get("message") or T["finished"])
                 return
             if o.get("step_done"):                          # one of the user's steps is finished
                 if steps and idx < len(steps):
@@ -282,8 +281,8 @@ async def run(job: dict, hub) -> None:
                     hub.say(o.get("message") or T["finished"])
                     msgs.append({"role": "user", "content": "The user was told. Continue the task."})
                 continue
-            if o.get("notify"):                             # what the user wanted to know has happened
-                hub.say(o.get("message") or T["finished"])
+            if o.get("notify"):                             # what the user asked to be told about has happened
+                hub.finish(o.get("message") or T["finished"])
                 msgs.append({"role": "user", "content": "The user was told. Continue the task."})
                 continue
             if o["to"] == "part1":                          # the AI wants to ask the user (or check with them first)
