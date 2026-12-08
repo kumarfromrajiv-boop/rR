@@ -118,15 +118,18 @@ textarea{min-height:76px;resize:vertical}
 #notechat .msg{max-width:90%}
 #notechat .msg.hl{outline:2px solid var(--warn);outline-offset:2px}
 
-/* Work status sheet: the steps of the chosen task */
-.statusline{font-weight:600;margin:0 0 4px}
-.sumlist{display:grid;gap:14px;max-height:55vh;overflow-y:auto}
-.sumitem{display:flex;gap:12px;align-items:flex-start;color:var(--muted)}
+/* The ⋮ panel: the browser steps (from Part 9), websites opened, OTP box */
+.sumlist{display:grid;gap:14px;max-height:none;overflow-y:auto;align-content:start}
+.sumitem{display:flex;gap:12px;align-items:flex-start;color:var(--muted);flex-wrap:wrap}
 .sumitem .d{width:8px;height:8px;border-radius:50%;background:var(--line);margin-top:8px;flex:none}
 .sumitem.done .d{background:var(--blue2)}
 .sumitem.cur{color:var(--ink)}
 .sumitem.cur .d{background:var(--warn)}
 .sumnum{flex:none;min-width:2.2em;color:var(--muted)}
+.sumitem img{width:100%;max-width:220px;border-radius:10px;border:1px solid var(--line);margin-top:6px}
+.sumitem .where{width:100%;color:var(--muted);font-size:.85rem;margin-top:4px}
+.sumitem.site{color:var(--ink);font-weight:600}
+.sumitem.otp{color:var(--ink)}
 
 /* The work card: shows inside the chat, below the newest message, while the task is running */
 .wcard{align-self:flex-start;width:min(92%,560px);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;color:var(--ink)}
@@ -209,11 +212,11 @@ textarea{min-height:76px;resize:vertical}
   </div>
 </div>
 
-<!-- The ⋮ panel: opens from the right side. It shows only what Part 9 sends (/api/work). -->
+<!-- The ⋮ panel: opens from the right side. Only running tasks' steps (Part 9). -->
 <div id="sumbg" class="drawerbg" hidden></div>
 <aside id="sum" class="drawer right" hidden aria-label="चल रहे काम">
   <div class="sheethead"><span>चल रहे काम</span><button class="sheetx" id="sumx" type="button" aria-label="Close">✕</button></div>
-  <div id="sumlist" class="sumlist" style="flex:1;max-height:none;align-content:start"></div>
+  <div id="sumlist" class="sumlist"></div>
 </aside>
 
 <!-- Notifications: the list, and one notification with its whole chat and a text-only reply -->
@@ -295,8 +298,9 @@ const PAGES = ['phone', 'notify', 'otp', 'chat'];
 let jobId = null;        // the task on screen now (null = none yet)
 let jobRunning = false;  // is that task running now (from the server)
 let es = null;           // the chat stream of that task
-let workES = null;       // the work stream of that task
+let workES = null;       // the work stream (Part 9)
 let workLines = new Map();
+const modelFor = new Map();   // task id -> the model picked next to its website
 
 let curId = null;        // the saved chat on this phone (localStorage) for this task
 let curMsgs = [];        // the messages of this task
@@ -503,7 +507,7 @@ function restoreCur() {
   jobId = c.job || null;
 }
 
-// ---- Notifications: every message the AI sends to this phone (questions too) ----
+// ---- Notifications: a notification is made only when a task is finished, or for a "tell me when" request ----
 const NOTES_KEY = 'aib_notes';
 function loadNotes() { try { return JSON.parse(localStorage.getItem(NOTES_KEY) || '[]'); } catch (e) { return []; } }
 function saveNotes(a) { try { localStorage.setItem(NOTES_KEY, JSON.stringify(a.slice(0, 100))); } catch (e) {} }
@@ -513,7 +517,7 @@ function addNote(text) {
   if (!text) return;
   const notes = loadNotes();
   if (notes.some(n => n.text === text && n.chat === curId)) return;   // the same message again after a reconnect
-  notes.unshift({ id: String(Date.now()) + Math.random().toString(36).slice(2, 6), chat: curId,
+  notes.unshift({ id: String(Date.now()) + Math.random().toString(36).slice(2, 6), chat: curId, job: jobId,
     title: text.split('\n')[0].slice(0, 40), text, ts: Date.now(), read: false, replies: [] });
   saveNotes(notes);
   updateBell();
@@ -565,7 +569,6 @@ function openNote(id) {
   $('#notelist').hidden = true;
   $('#notedetail').hidden = false;
   $('#notefull').textContent = n.text;
-  // The whole saved chat this notification came from, so the earlier messages are there too
   const box = $('#notechat');
   box.innerHTML = '';
   const c = n.chat ? loadChats().find(x => x.id === n.chat) : null;
@@ -582,7 +585,7 @@ function openNote(id) {
       if (!hl && m.role === 'ai' && m.text === n.text) { d.classList.add('hl'); hl = d; }
       box.appendChild(d);
     });
-    if (hl) box.scrollTop = Math.max(0, hl.offsetTop - box.offsetTop - 20);   // show the notification's message
+    if (hl) box.scrollTop = Math.max(0, hl.offsetTop - box.offsetTop - 20);
     else box.scrollTop = box.scrollHeight;
   }
   const rs = $('#notereplies');
@@ -595,7 +598,7 @@ function openNote(id) {
   $('#nerr').textContent = '';
 }
 
-// A reply to a notification: only text (no photos, files or videos). It goes to the task of that chat.
+// A reply to a notification: only text. It goes to the task of that chat.
 async function sendNoteReply() {
   const t = $('#nreply').value.trim();
   $('#nerr').textContent = '';
@@ -626,7 +629,6 @@ function listen() {
   if (es) es.close();
   if (!jobId) { es = null; return; }
   es = new EventSource('/api/events?job=' + encodeURIComponent(jobId));
-  // The server sends the task's messages again on every (re)connect, so start from an empty log each time.
   es.onopen = () => { curMsgs = []; renderMsgs(baseMsgs); };
   es.onmessage = e => {
     const m = JSON.parse(e.data);
@@ -636,21 +638,23 @@ function listen() {
       showAsk(m.ask || null);
       return;
     }
-    curMsgs.push({ role: m.role, text: m.text });
-    addLocal(m.role, m.text);
+    const isDone = m.role === 'done';          // a finished task: shown as the AI's message, and it makes a notification
+    const role = isDone ? 'ai' : m.role;
+    curMsgs.push({ role, text: m.text });
+    addLocal(role, m.text);
     saveCur();
     renderLiveCard();
-    if (m.role === 'ai') addNote(m.text);
+    if (isDone) addNote(m.text);
   };
 }
 
-// The work card stays out of the chat. Only the ⋮ sheet shows steps. This only refreshes it while open.
+// The work card stays out of the chat. Only the ⋮ panel shows steps.
 function renderLiveCard() {
   $('#log').querySelectorAll('.wcard').forEach(x => x.remove());
   if (!$('#sum').hidden) renderSteps();
 }
 
-// ---- The ⋮ panel: only the browser steps from Part 9 (/api/work) ----
+// ---- The ⋮ panel: the browser steps of the tasks running now (Part 9) ----
 function renderSteps() {
   const list = $('#sumlist');
   list.innerHTML = '';
@@ -663,18 +667,72 @@ function renderSteps() {
   }
   items.forEach((x, i) => {
     const row = document.createElement('div');
-    row.className = 'sumitem' + (x.done ? ' done' : ' cur');
-    const num = document.createElement('span'); num.className = 'sumnum'; num.textContent = (i + 1) + '.';
-    const d = document.createElement('span'); d.className = 'd';
-    const t = document.createElement('span');
-    t.textContent = (x.done ? '✓ ' : '… ') + x.text + (x.done ? '' : ' (चालू है)');
-    row.appendChild(num); row.appendChild(d); row.appendChild(t);
+    if (x.kind === 'site') {
+      row.className = 'sumitem site';
+      const head = document.createElement('div');
+      head.style.width = '100%';
+      head.textContent = '🌐 ' + x.text;
+      const pick = document.createElement('div');
+      pick.className = 'row';
+      const cur = modelFor.get(x.job) || x.ai;
+      [['chat', 'GPT 5.6 Sol'], ['claude', 'Haiku 5.5']].forEach(([ai, name]) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = ai === cur ? 'btn' : 'btn alt';
+        b.textContent = name;
+        b.addEventListener('click', async () => {
+          modelFor.set(x.job, ai);
+          await post('/api/job_model', { job: x.job, ai });
+          renderSteps();
+        });
+        pick.appendChild(b);
+      });
+      row.appendChild(head); row.appendChild(pick);
+    } else if (x.kind === 'otp') {
+      row.className = 'sumitem otp';
+      const head = document.createElement('div');
+      head.style.width = '100%';
+      head.textContent = '🔐 ' + x.text;
+      const box = document.createElement('div');
+      box.className = 'row';
+      const inp = document.createElement('input');
+      inp.type = 'text'; inp.inputMode = 'numeric'; inp.maxLength = 6; inp.placeholder = 'OTP';
+      inp.style.width = '140px';
+      const go = document.createElement('button');
+      go.type = 'button'; go.className = 'btn'; go.textContent = 'भेजें';
+      go.addEventListener('click', async () => {
+        const r = await post('/api/job_otp', { job: x.job, code: inp.value.trim() });
+        if (r.ok) { workLines.delete(x.id); renderSteps(); }
+      });
+      box.appendChild(inp); box.appendChild(go);
+      row.appendChild(head); row.appendChild(box);
+    } else {
+      row.className = 'sumitem' + (x.done ? ' done' : ' cur');
+      const num = document.createElement('span'); num.className = 'sumnum'; num.textContent = (i + 1) + '.';
+      const d = document.createElement('span'); d.className = 'd';
+      const t = document.createElement('span');
+      t.textContent = (x.done ? '✓ ' : '… ') + x.text + (x.done ? '' : ' (चालू है)');
+      row.appendChild(num); row.appendChild(d); row.appendChild(t);
+      if (x.picture) {
+        const img = document.createElement('img');
+        img.src = 'data:image/jpeg;base64,' + x.picture;
+        img.alt = 'पेज का फ़ोटो';
+        row.appendChild(img);
+      }
+      if (x.where) {
+        const w = document.createElement('div'); w.className = 'where'; w.textContent = x.where;
+        row.appendChild(w);
+      }
+    }
     list.appendChild(row);
   });
 }
 
-// The ⋮ button: opens the panel and listens to Part 9. Part 9 sends its recent lines again on each connect.
-function openSummary() {
+// The ⋮ button: opens only when a task is running. Then it listens to Part 9.
+async function openSummary() {
+  let running = 0;
+  try { running = ((await (await fetch('/api/jobs')).json()).jobs || []).length; } catch (e) {}
+  if (!running) return;
   closeSummary();
   workLines = new Map();
   $('#sum').hidden = false; $('#sumbg').hidden = false;
@@ -684,7 +742,7 @@ function openSummary() {
   workES.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.role !== 'work') return;
-    workLines.set(m.id, { text: m.text, done: !!m.done });
+    workLines.set(m.id, m);
     renderSteps();
   };
 }
@@ -768,7 +826,7 @@ function taskStarted(newJob, target) {
   const c = curId ? loadChats().find(x => x.id === curId) : null;
   $('#ctitle').textContent = c ? (c.title || 'चैट') : 'AI Browser';
   showAsk(null);
-  listen();                          // the new task's messages come in on this chat page
+  listen();
 }
 
 $('#form').addEventListener('submit', async e => {
@@ -784,7 +842,6 @@ $('#form').addEventListener('submit', async e => {
   }
   if (!t) { addLocal('ai', 'पहले बताइए क्या करवाना है।'); return; }
   const found = (t.match(/https?:\/\/[^\s]+/) || [''])[0];
-  // Which saved chat this message belongs to: the chat on screen, the old chat on screen, or a new one after New chat
   let target = { curId, baseMsgs: baseMsgs.concat(curMsgs) };
   if (viewOnly) {
     const c = loadChats().find(x => x.id === viewOnly);
