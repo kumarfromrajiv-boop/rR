@@ -1,4 +1,5 @@
-# Main file: serves the pages and connects all parts. Up to hub.MAX_JOBS tasks run at the same time, each with its own id.
+# Main file: serves the pages and connects all parts. Up to hub.MAX_JOBS tasks run at the same time (5 browsers).
+# Every request carries the user's id (uid), so each user's tasks, chat and memory stay separate.
 import ipaddress
 import os
 import socket
@@ -64,6 +65,7 @@ async def api_task(request: Request):
     url = (body.get("url") or "").strip()
     task = (body.get("task") or "").strip()
     browser = body.get("browser")
+    uid = str(body.get("uid") or "anon")[:80]
     ai = "chat" if str(body.get("ai") or hub.default_ai) == "chat" else "claude"
     if not task or browser != "playwright":
         return JSONResponse({"error": "Task and browser are required."}, status_code=400)
@@ -75,27 +77,29 @@ async def api_task(request: Request):
     if sbs and not steps:
         return JSONResponse({"error": "Write the steps, or turn off Step by step."}, status_code=400)
 
+    full = {"error": "Server is full: the maximum number of tasks is running. Try again soon."}
     if hub.is_busy():
-        return JSONResponse({"error": "Server is full: the maximum number of tasks is running. Try again soon."}, status_code=409)
+        return JSONResponse(full, status_code=409)
     c = await part6.check(browser, False)
     if not c["exists"]:
         return JSONResponse({"error": c["detail"] or "Browser not found on server."}, status_code=400)
     if hub.is_busy():
-        return JSONResponse({"error": "Server is full: the maximum number of tasks is running. Try again soon."}, status_code=409)
+        return JSONResponse(full, status_code=409)
 
     choice = part6.selection(browser, sbs)
     jid = hub.start({"url": url, "task": task, "how": str(body.get("how") or ""), "steps": steps,
-                     "step_by_step": sbs, "choice": choice, "browser": browser, "ai": ai}, part2.run)
+                     "step_by_step": sbs, "choice": choice, "browser": browser, "ai": ai, "uid": uid}, part2.run)
     return {"ok": True, "job": jid}
 
 
-# The tasks that are running now: name and time asked, and the most tasks the server can run at once (max).
+# The tasks of this user that are running now (uid), with the most tasks the server can run (max).
 @app.get("/api/jobs")
-async def api_jobs():
+async def api_jobs(request: Request):
+    uid = request.query_params.get("uid") or ""
     return {"max": hub.MAX_JOBS,
             "jobs": [{"id": j["id"], "task": j["task"][:80], "name": j.get("name", ""),
-                      "asked_at": j.get("asked_at", 0), "running": True}
-                     for j in hub.jobs.values() if not j["done"]]}
+                      "asked_at": j.get("asked_at", 0), "slot": j.get("slot"), "running": True}
+                     for j in hub.jobs.values() if not j["done"] and j.get("uid") == uid]}
 
 
 @app.post("/api/model")
@@ -126,7 +130,6 @@ async def api_job_otp(request: Request):
     return {"ok": True}
 
 
-# The stop button (■): stops the task at once. Part 9 tells Part 4 to close the browser; the AI is not called again.
 @app.post("/api/stop")
 async def api_stop(request: Request):
     body = await get_json(request)
