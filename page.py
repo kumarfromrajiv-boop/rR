@@ -309,8 +309,17 @@ textarea{min-height:76px;resize:vertical}
 </main>
 
 <script>
+// A random id for this phone (kept in localStorage). Every request carries it, so each user's data stays separate.
+const UID = (() => {
+  try {
+    let u = localStorage.getItem('aib_uid');
+    if (!u) { u = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2)); localStorage.setItem('aib_uid', u); }
+    return u;
+  } catch (e) { return 'anon'; }
+})();
+
 const $ = s => document.querySelector(s);
-const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) });
+const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: UID, ...(b || {}) }) });
 
 let chosenAI = 'chat';
 let attached = [];
@@ -673,14 +682,14 @@ const tasks = new Map();
 const modelFor = new Map();   // task id -> the model picked in the panel
 let runningIds = new Set();   // task ids that are still running (from /api/jobs)
 let jobInfo = new Map();      // task id -> {name, asked_at} (from /api/jobs)
-let maxSlots = 25;            // how many tasks the server can run at once (from /api/jobs)
+let maxSlots = 5;             // how many tasks the server can run at once (from /api/jobs)
 let openPick = null;          // key (task id + host) of the website whose model menu is open (null = closed)
 let panelTimer = null;
 let openedAt = 0;             // when the panel was opened
 
 async function loadRunning() {
   try {
-    const r = await fetch('/api/jobs');
+    const r = await fetch('/api/jobs?uid=' + encodeURIComponent(UID));
     const j = await r.json();
     runningIds = new Set((j.jobs || []).map(x => x.id));
     jobInfo = new Map((j.jobs || []).map(x => [x.id, { name: x.name, asked_at: x.asked_at }]));
@@ -953,7 +962,7 @@ async function openSummary() {
   workES.onopen = () => { tasks.clear(); renderPanel(); };
   workES.onmessage = e => {
     const m = JSON.parse(e.data);
-    if (m.role !== 'work') return;
+    if (m.role !== 'work' || m.uid !== UID) return;
     if (m.ts < openedAt && !runningIds.has(m.job)) return;   // an old line of a task that is already finished
     if (m.kind === 'site' || m.kind === 'complete') addWebsite(m);
     else if (m.kind === 'otp') taskOf(m.job).otps.set(m.id, m);
