@@ -1,5 +1,5 @@
-# Part 1: talks to the user. Keeps up to MAX_JOBS tasks at once. Each task has its own id, chat messages, questions and files.
-# Each task keeps the name of what the user asked for and the time it was asked. Part 9 and Part 2 read them from here.
+# Part 1: talks to the user. Keeps up to MAX_JOBS tasks at once. Each task has its own id, its browser number (slot),
+# chat messages, questions and files. Every chat line is saved to Part 5 with the user's id.
 import asyncio
 import itertools
 import json
@@ -10,15 +10,17 @@ from types import SimpleNamespace
 from fastapi import Request
 from fastapi.responses import StreamingResponse
 
+import part5_memory as memory
 import part8_files as part8
 import part9_progress as part9
 
-MAX_JOBS = 25
-jobs: dict[str, dict] = {}                 # every task, by its id
-_clients: dict[str, set] = {}              # open chat pages, per task id
-_history: dict[str, list] = {}             # the chat messages of each task
+MAX_JOBS = 5                               # how many tasks (browsers) run at the same time
+jobs: dict[str, dict] = {}
+_clients: dict[str, set] = {}
+_history: dict[str, list] = {}
 _ids = itertools.count(1)
-default_ai = "chat"                        # the AI picked in the chat, used for the next task
+_used_slots: set[int] = set()              # browser numbers (1 to MAX_JOBS) in use now
+default_ai = "chat"
 
 
 def active() -> list[dict]:
@@ -41,8 +43,16 @@ def get(job_id=None):
 
 
 def started_text(job: dict) -> str:
-    """The time the user asked for this task, in plain form (for example 3:16 PM), for the AI and the panel."""
     return time.strftime("%I:%M %p", time.localtime(job["asked_at"] / 1000))
+
+
+def _take_slot() -> int:
+    """The lowest free browser number (1 to MAX_JOBS)."""
+    for i in range(1, MAX_JOBS + 1):
+        if i not in _used_slots:
+            _used_slots.add(i)
+            return i
+    return 0
 
 
 def _send(q: asyncio.Queue, m: dict) -> None:
@@ -54,6 +64,9 @@ def emit(job_id: str, role: str, text: str) -> None:
     _history.setdefault(job_id, []).append(m)
     for q in list(_clients.get(job_id, ())):
         _send(q, m)
+    job = jobs.get(job_id)
+    if job and role in ("user", "ai", "step", "done"):
+        memory.save_message(job.get("uid"), job_id, role, text, job.get("slot"))
 
 
 def _state_msg(job) -> dict:
@@ -96,9 +109,11 @@ def attach(request: Request, job_id=None) -> StreamingResponse:
 
 
 def start(info: dict, run) -> str:
-    """Starts a task. Keeps its name (what the user asked for) and the time it was asked (asked_at, in ms)."""
+    """Starts a task: its user (uid), its browser number (slot), its name and the time it was asked."""
     jid = f"j{next(_ids)}"
-    job = {**info, "id": jid, "stopped": False, "pending": [], "br": None, "done": False,
+    slot = _take_slot()
+    job = {**info, "id": jid, "slot": slot, "uid": str(info.get("uid") or "anon"),
+           "stopped": False, "pending": [], "br": None, "done": False,
            "waiter": None, "pending_ask": None, "tokens": 0,
            "name": (info.get("task") or "")[:80], "asked_at": int(time.time() * 1000)}
     jobs[jid] = job
@@ -126,6 +141,7 @@ async def _run(job: dict, run) -> None:
         job["done"] = True
         job["waiter"] = None
         job["pending_ask"] = None
+        _used_slots.discard(job.get("slot"))      # the browser number is free again
         state(job)
 
 
@@ -180,7 +196,7 @@ def finish(job: dict, t) -> None:
 
 
 async def ask(job: dict, q, questions=None):
-    """The AI asks the user. The question box appears ONLY when the AI sent 'questions'."""
+    """Asks the user in the chat. The question box appears ONLY when 'questions' are sent."""
     say(job, q)
     qs = []
     for x in (questions or [])[:5]:
