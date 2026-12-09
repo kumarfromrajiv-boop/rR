@@ -1,5 +1,6 @@
 """Part 3: the work on the website, for one task. Part 4 does the browser work. Part 3 tells Part 9:
 the website that opened, each step (running now / done), its picture, and when the website asks for an OTP.
+A failure names the browser number and the step, so Part 2 can find the problem.
 Part 3 never talks to the AI or to the user directly."""
 import asyncio
 import re
@@ -106,7 +107,7 @@ async def _ask_otp(job, b):
 
 
 async def perform(job, a):
-    """Do one step for this task. Returns a report for Part 2: what was done + the page now."""
+    """Do one step for this task. A failure names the browser number and the step, so Part 2 can find the problem."""
     if job["stopped"]:
         raise RuntimeError("Stopped")
     if a.get("type") not in KNOWN:
@@ -115,23 +116,23 @@ async def perform(job, a):
         job["br"] = await ADAPTERS[job["browser"]].open(job)    # this task's own browser (Part 4)
     b = job["br"]
     prefix = f"[स्टेप {job['step_no']}/{job.get('step_total')}] " if job.get("step_no") else ""
-    sid = part9.start(job, prefix + _starting(a))      # the panel shows it as running now
+    sid = part9.start(job, prefix + _starting(a))
     try:
         report = await _do(b, a)
-    except Exception:
+    except Exception as e:
         part9.fail(job, sid, prefix + "नहीं हो पाया: " + _starting(a))
-        raise
-    if a.get("type") == "goto":                         # a website opened: tell the panel (with the model buttons)
+        raise RuntimeError(f"Browser {job.get('slot')}, step '{a.get('type')}' failed: {e}") from e
+    if a.get("type") == "goto":
         title = (await b.evaluate("() => document.title")) or ""
         part9.site(job, b.current_url(), title)
     await asyncio.sleep(1.2)
     if job["stopped"]:
         raise RuntimeError("Stopped")
-    shot = await b.screenshot()                         # Part 4 takes the picture (None for private pages)
+    shot = await b.screenshot()
     part9.done(job, sid, prefix + report, picture=shot, where=_page_line(b.current_url(), ""))
     page = await b.evaluate(SNAPSHOT)
     if a.get("type") in ("goto", "click") and OTP_WORDS.search(page) and job.get("otp_at") != b.current_url():
-        job["otp_at"] = b.current_url()                 # ask once per page, not again on every step
+        job["otp_at"] = b.current_url()
         await _ask_otp(job, b)
         page = await b.evaluate(SNAPSHOT)
     return {"report": prefix + report, "page": page}
