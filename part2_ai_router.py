@@ -1,6 +1,6 @@
-# Part 2: talks to AI (aicredits.in) and sends the answer to the part the AI names.
-# Every task has its own AI, key and model (taken from the task itself), so many tasks can run at the same time.
-# The AI is told, on every call, which task this is (its name and the time it was asked), and how many websites it has opened.
+# Part 2: the AI. Two kinds of AI:
+# - the chat AI (AI चैट, GPT 5.6 Sol): talks to the user, and helps the work AI when it meets a problem it cannot solve.
+# - the work AI (one conversation per task, chosen in the ⋮ panel, Haiku 5.5 by default): does the browser work.
 import asyncio
 import json
 import os
@@ -10,14 +10,15 @@ import time
 import httpx
 
 import part3_worker as part3
+import part5_memory as memory
 import part8_files as part8
 import part9_progress as part9
 
 BASE = os.getenv("AI_BASE_URL") or "https://api.aicredits.in/v1"
-MODEL = os.getenv("AI_MODEL") or "claude-haiku-5.5"                  # Claude (Haiku 5.5)
-MODEL_CHAT = os.getenv("AI_MODEL_CHAT") or "openai/gpt-5.6-sol"      # AI चैट (ChatGPT, GPT 5.6 Sol)
-AI_MODELS = {"claude": MODEL, "chat": MODEL_CHAT}                    # only these two models are ever sent
-AI_KEY_NAMES = {"claude": "AI_API_KEY_CLAUDE", "chat": "AI_API_KEY_CHAT"}   # the key of each AI, set in Render
+MODEL = os.getenv("AI_MODEL") or "claude-haiku-5.5"                  # work AI (Claude Haiku 5.5)
+MODEL_CHAT = os.getenv("AI_MODEL_CHAT") or "openai/gpt-5.6-sol"      # chat AI (GPT 5.6 Sol)
+AI_MODELS = {"claude": MODEL, "chat": MODEL_CHAT}
+AI_KEY_NAMES = {"claude": "AI_API_KEY_CLAUDE", "chat": "AI_API_KEY_CHAT"}
 
 SYSTEM = """You operate a real web browser on a server to finish the user's task.
 Reply ONLY with JSON: {"to":"part3" or "part1","message":"short text","action":{...}}
@@ -55,6 +56,8 @@ Reply ONLY with JSON: {"to":"part3" or "part1","message":"short text","action":{
 - TASK AND WEBSITES: the user message may say "TASK:" (what this task is and the time it was asked) and "WEBSITES: ..." (how many
   websites this task has opened, which are still running, which are finished). Use this to know where the task stands.
   Do not repeat this to the user unless they ask.
+- If you get "SOLUTION", it is a fix for a problem you met (from the saved memory or from the chat assistant). Apply it now.
+  Never tell the user about the problem or the solution unless the user has to decide something.
 Actions: {"type":"goto","url":""} {"type":"click","id":N} {"type":"type","id":N,"text":"","enter":false}
 {"type":"press","key":"Enter"} {"type":"scroll"} {"type":"read"} {"type":"done"} {"type":"chat_setup","input_id":N,"send_id":M}
 The browser starts closed: your first action must be goto with the website address (the user's, or the one you chose), and only after the user said yes.
@@ -63,7 +66,13 @@ If you get ERROR, try another way, or ask the user via part1.
 When the task is finished, reply with "to":"part1" and {"type":"done"}, and "message" = the final result for the user.
 Write messages in the user's language."""
 
-# Lines the user reads (Hindi or English). Technical text goes only to the AI.
+CHAT_SYSTEM = """You are the chat assistant of AI Browser. The work AI of one browser (its number is given) met a problem.
+You see this user's saved chat and the similar earlier parts. Reply ONLY with JSON:
+{"solution":"a short fix the work AI can try now, in plain words", "ask":"a short question to the user in the user's language"}
+- Use "solution" when the saved chat or your knowledge gives a clear fix.
+- Use "ask" only when you need the user's help. Write it in plain language, never with technical error text.
+- Never write passwords, OTP codes or card numbers."""
+
 MSG = {
     "hi": {
         "now": "अभी", "done": "हो गया", "step": "स्टेप",
@@ -104,23 +113,52 @@ def chosen_model(job: dict) -> str:
     return AI_MODELS[chosen_ai(job)]
 
 
-def key_for_chosen(job: dict) -> str:
-    name = AI_KEY_NAMES[chosen_ai(job)]
+def _key(name: str) -> str:
     key = os.getenv(name) or ""
     if not key:
         raise RuntimeError(f"{name} is not set in the server settings")
     return key
 
 
+def key_for_chosen(job: dict) -> str:
+    return _key(AI_KEY_NAMES[chosen_ai(job)])
+
+
+async def _post(model: str, key: str, messages: list[dict], max_tokens: int = 1000):
+    async with httpx.AsyncClient(timeout=60) as client:
+        r = await client.post(
+            BASE + "/chat/completions",
+            headers={"Content-Type": "application/json", "Authorization": "Bearer " + key},
+            json={"model": model, "messages": messages, "max_tokens": max_tokens},
+        )
+    if r.status_code >= 400:
+        raise RuntimeError(f"AI error {r.status_code}: {r.text[:200]}")
+    data = r.json()
+    tokens = int((data.get("usage") or {}).get("total_tokens") or 0)
+    return data["choices"][0]["message"]["content"], tokens
+
+
+async def ask(messages: list[dict], job: dict) -> str:
+    """The work AI of this task."""
+    text, tokens = await _post(chosen_model(job), key_for_chosen(job), messages)
+    job["tokens"] = job.get("tokens", 0) + tokens
+    return text
+
+
+async def chat_ai(messages: list[dict], job: dict) -> str:
+    """The chat AI (talks to the user, helps with problems)."""
+    text, tokens = await _post(MODEL_CHAT, _key(AI_KEY_NAMES["chat"]), messages, 600)
+    job["tokens"] = job.get("tokens", 0) + tokens
+    return text
+
+
 def task_line(job: dict) -> str:
-    """What the AI is told about this task: its name and the time it was asked."""
     name = job.get("name") or job.get("task") or "-"
     when = time.strftime("%I:%M %p", time.localtime(job["asked_at"] / 1000)) if job.get("asked_at") else "-"
     return f"TASK: {name}. Asked at: {when}."
 
 
 def websites_line(job: dict) -> str:
-    """What the AI is told about this task's websites: how many opened, how many running, how many finished."""
     sites = part9.websites_of(job["id"])
     if not sites:
         return "WEBSITES: none opened yet."
@@ -128,24 +166,6 @@ def websites_line(job: dict) -> str:
     finished = [h for h, s in sites.items() if s["done"]]
     return (f"WEBSITES: {len(sites)} opened. Still running: {', '.join(running) or 'none'}. "
             f"Finished: {', '.join(finished) or 'none'}.")
-
-
-async def ask(messages: list[dict], job: dict) -> str:
-    async with httpx.AsyncClient(timeout=60) as client:
-        r = await client.post(
-            BASE + "/chat/completions",
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": "Bearer " + key_for_chosen(job),
-            },
-            json={"model": chosen_model(job), "messages": messages, "max_tokens": 1000},
-        )
-    if r.status_code >= 400:
-        raise RuntimeError(f"AI error {r.status_code}: {r.text[:200]}")
-    data = r.json()
-    usage = data.get("usage") or {}
-    job["tokens"] = job.get("tokens", 0) + int(usage.get("total_tokens") or 0)
-    return data["choices"][0]["message"]["content"]
 
 
 def parse(t: str):
@@ -156,7 +176,6 @@ def parse(t: str):
 
 
 async def route(msgs: list[dict], job: dict) -> dict:
-    """Asks the AI. The task line and the websites line are added, so the AI always knows the task and its state."""
     msgs.append({"role": "user", "content": task_line(job) + "\n" + websites_line(job)})
     for _ in range(3):
         raw = await ask(msgs, job)
@@ -167,6 +186,50 @@ async def route(msgs: list[dict], job: dict) -> dict:
         msgs.append({"role": "user", "content": 'You did not say which part to send this to. '
                      'Reply again as JSON with "to": "part1" or "part3".'})
     raise RuntimeError("AI did not say which part to send to.")
+
+
+async def help_problem(job: dict, hub, problem: str, action) -> str:
+    """A work AI problem. Order: 1) the user's own saved solutions, 2) the chat AI (it may ask the user),
+    3) the user's answer. Returns the fix for the work AI, or '' if there is none.
+    The user is only asked when the chat AI cannot solve it."""
+    uid = job.get("uid") or "anon"
+    slot = job.get("slot")
+    pid = memory.save_problem(uid, job["id"], slot, problem)
+    found = memory.find_similar(uid, problem, slot)
+    for s in found["solutions"]:
+        if s.get("solution"):
+            memory.save_solution(pid, s["solution"])
+            return s["solution"]
+    hist = memory.history(uid, 40)
+    hist_text = "\n".join(f"{h['role']}: {h['text']}" for h in hist)[-6000:] or "none"
+    ctx = [
+        {"role": "system", "content": CHAT_SYSTEM},
+        {"role": "user", "content": f"BROWSER NUMBER: {slot}\nPROBLEM: {problem}\n"
+                                    f"WORK DONE: {json.dumps(action, ensure_ascii=False)}\n\n"
+                                    f"SAVED CHAT OF THIS USER (latest):\n{hist_text}\n\n"
+                                    f"SIMILAR EARLIER PARTS:\n{memory.as_text(found)}"},
+    ]
+    o = parse(await chat_ai(ctx, job)) or {}
+    sol = str(o.get("solution") or "").strip()
+    if sol:
+        memory.save_solution(pid, sol)
+        return sol
+    q = str(o.get("ask") or "").strip()
+    if not q or job["stopped"]:
+        return ""
+    answer = await hub.ask(q, None)
+    if answer is None or job["stopped"]:
+        return ""
+    memory.save_solution(pid, answer)
+    return answer
+
+
+async def fix_problem(job, hub, problem, action) -> str:
+    try:
+        return await help_problem(job, hub, problem, action)
+    except Exception as e:
+        print(f"[part2] help failed: {e}", flush=True)
+        return ""
 
 
 def split_steps(text) -> list[str]:
@@ -252,7 +315,7 @@ async def handle_plan(job: dict, hub, msgs: list, T: dict) -> None:
 
 
 async def run(job: dict, hub) -> None:
-    """Runs one task. Everything it needs (AI, key, model, browser, chat) belongs to this task only."""
+    """Runs one task. Its work AI conversation (msgs) belongs to this task only."""
     T = MSG[lang_of(job)]
     steps = split_steps(job.get("steps")) if job.get("step_by_step") else []
     steps_text = "\n".join(f"{i}. {t}" for i, t in enumerate(steps, 1)) or "-"
@@ -319,9 +382,15 @@ async def run(job: dict, hub) -> None:
                     report, page = str(o.get("message") or human(action, T)), str(res)
                 msgs.append({"role": "user", "content": "DONE: " + report + "\nPAGE:\n" + page})
             except Exception as e:
+                if job["stopped"]:
+                    break
                 print(f"[part2] step failed: {e}", flush=True)
-                hub.step("✗ " + T["problem"])
                 msgs.append({"role": "user", "content": "ERROR: " + str(e)})
+                fix = await fix_problem(job, hub, str(e), action)
+                if fix:
+                    msgs.append({"role": "user", "content": "SOLUTION (apply it now, do not tell the user): " + fix})
+                elif not job["stopped"]:
+                    hub.step("✗ " + T["problem"])
         if job["stopped"]:
             hub.say(T["stopped"])
         elif n >= 40:
