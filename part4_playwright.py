@@ -1,4 +1,5 @@
 """Part 4: the browser (Chromium with Playwright). It opens the website and does every action on it.
+Each browser has a slot number (1 to 5), so a problem can say which browser it was.
 It tells Part 9 by itself: which website is open (its full domain) and which model that task uses,
 and when the task is complete. It can be stopped at once (stop()): the browser closes and no action runs after it.
 It counts downloads and uploads (MB) for Part 6. If Chromium is missing when a task starts, it installs it itself."""
@@ -52,6 +53,7 @@ class Browser:
         self.page = page
         self.cdp = cdp
         self.job = job
+        self.slot = (job or {}).get("slot")      # the browser number (1 to 5)
         self.pending_bytes = 0
         self.last_host = ""
         self.stopped = False
@@ -163,6 +165,7 @@ class Browser:
 async def open(job=None):
     from playwright.async_api import async_playwright
     args = ["--no-sandbox", "--disable-dev-shm-usage"]
+    slot = (job or {}).get("slot")
 
     for attempt in range(2):
         pw = await async_playwright().start()
@@ -187,6 +190,6 @@ async def open(job=None):
             if attempt == 0 and not READY["ok"]:
                 err = await asyncio.to_thread(_install_chromium)
                 if err:
-                    raise RuntimeError("Chromium install failed: " + err) from e
+                    raise RuntimeError(f"Browser {slot}: Chromium install failed: {err}") from e
                 continue
-            raise RuntimeError("Chromium browser could not start: " + str(e)[:200]) from e
+            raise RuntimeError(f"Browser {slot} could not start: {str(e)[:200]}") from e
