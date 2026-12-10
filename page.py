@@ -188,7 +188,8 @@ textarea{min-height:76px;resize:vertical}
 <main id="phone" hidden><div class="card">
   <h2 class="ptitle">अपना मोबाइल नंबर दीजिए</h2>
   <p class="intro">इसी नंबर पर OTP आएगा। अकाउंट न बनाना हो तो Skip दबाइए।</p>
-  <div><label for="mobile">मोबाइल नंबर</label><input id="mobile" type="tel" inputmode="tel" placeholder="+91 98765 43210" autocomplete="tel"></div>
+  <div><label for="country">देश</label><select id="country"></select></div>
+  <div><label for="mobile">मोबाइल नंबर (बिना देश कोड के)</label><input id="mobile" type="tel" inputmode="tel" placeholder="98765 43210" autocomplete="tel"></div>
   <p id="perr" class="err" role="alert"></p>
   <div class="row"><button class="btn alt" id="pskip" type="button">Skip</button><button class="btn" id="pnext" type="button">Next</button></div>
 </div></main>
@@ -334,6 +335,7 @@ const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'ap
 let chosenAI = 'chat';
 let attached = [];
 let mobile = '';
+let country = '91';
 const PAGES = ['phone', 'notify', 'otp', 'chat'];
 
 // The task this chat page is showing (its id from the server). Every message, question and reply goes to it.
@@ -362,8 +364,9 @@ addEventListener('hashchange', show);
 $('#pnext').addEventListener('click', () => {
   const v = $('#mobile').value.trim();
   $('#perr').textContent = '';
-  if (!/^\+?[0-9 ]{10,15}$/.test(v)) { $('#perr').textContent = 'सही मोबाइल नंबर लिखिए।'; return; }
+  if (!v) { $('#perr').textContent = 'मोबाइल नंबर लिखिए।'; return; }
   mobile = v;
+  country = $('#country').value || '91';
   location.hash = 'notify';
 });
 $('#pskip').addEventListener('click', () => { location.hash = 'chat'; });
@@ -403,10 +406,17 @@ function setStatus(text, ok) {
 $('#getotp').addEventListener('click', async () => {
   $('#oerr').textContent = '';
   otpBusy = false;
+  let full;
+  try {
+    const r = await post('/api/phone_check', { country: country, number: mobile });
+    const j = await r.json();
+    if (!j.ok) { $('#oerr').textContent = j.error; return; }
+    full = j.e164;
+  } catch (e) { $('#oerr').textContent = 'सर्वर से जाँच नहीं हो सकी। फिर कोशिश करें।'; return; }
   try {
     const auth = await fbAuth();
     if (!recaptcha) recaptcha = new firebase.auth.RecaptchaVerifier('recaptcha-container', { size: 'invisible' });
-    confirmation = await auth.signInWithPhoneNumber(e164(mobile), recaptcha);
+    confirmation = await auth.signInWithPhoneNumber(full, recaptcha);
     $('#otpbox').hidden = false;
     $('#otpin').value = '';
     setStatus('OTP आपके फ़ोन पर SMS से आएगा। 6 अंक लिखते ही अपने-आप जाँच होगी।');
@@ -1213,6 +1223,20 @@ else {
   });
 }
 
+async function loadCountries() {
+  try {
+    const list = await (await fetch('/api/countries')).json();
+    const sel = $('#country');
+    sel.innerHTML = '';
+    list.forEach(c => {
+      const o = document.createElement('option');
+      o.value = c.code; o.textContent = c.name + ' (+' + c.code + ')';
+      if (c.code === '91') o.selected = true;
+      sel.appendChild(o);
+    });
+  } catch (e) {}
+}
+loadCountries();
 show();
 </script>
 </body></html>
