@@ -385,8 +385,9 @@ function loadScript(src) {
 }
 async function fbAuth() {
   await loadConfig();
-  if (!FIREBASE_CONFIG) throw new Error('firebase settings missing');
-  if (!window.firebase) { for (const s of FB_SDK) await loadScript(s); }
+  if (!FIREBASE_CONFIG) throw new Error('config-missing');
+  if (!window.firebase) await loadScript(FB_SDK[0]);
+  if (!firebase.auth) await loadScript(FB_SDK[1]);
   if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
   return firebase.auth();
 }
@@ -403,6 +404,21 @@ function setStatus(text, ok) {
   s.style.fontWeight = ok ? '600' : '';
 }
 
+function fbErrorText(e) {
+  const c = (e && e.code) || (e && e.message) || 'unknown';
+  const map = {
+    'config-missing': 'Render में FIREBASE_API_KEY नहीं पढ़ी गई। नाम और deploy जाँचें।',
+    'auth/operation-not-allowed': 'Firebase में Phone sign-in चालू नहीं है। Authentication → Sign-in method → Phone → Enable करें।',
+    'auth/unauthorized-domain': 'यह डोमेन Firebase की Authorized domains में नहीं है। quizsprint.shop जोड़ें।',
+    'auth/invalid-api-key': 'API key गलत है। Render में FIREBASE_API_KEY जाँचें।',
+    'auth/invalid-phone-number': 'नंबर Firebase को सही नहीं लगा। देश चुनकर नंबर दोबारा लिखें।',
+    'auth/too-many-requests': 'बहुत कोशिशें हो गईं। कुछ देर बाद फिर करें।',
+    'auth/quota-exceeded': 'SMS की सीमा खत्म हो गई है। Firebase का प्लान या बिलिंग जाँचें।',
+    'auth/billing-not-enabled': 'इस देश में SMS के लिए Firebase बिलिंग (Blaze) चालू करनी होगी।',
+    'auth/captcha-check-failed': 'सुरक्षा जाँच विफल हुई। पेज रीफ़्रेश करके फिर कोशिश करें।',
+  };
+  return map[c] || ('OTP नहीं भेजा जा सका। कोड: ' + c);
+}
 $('#getotp').addEventListener('click', async () => {
   $('#oerr').textContent = '';
   otpBusy = false;
@@ -423,7 +439,7 @@ $('#getotp').addEventListener('click', async () => {
     $('#otpin').focus();
   } catch (e) {
     if (recaptcha) { try { recaptcha.clear(); } catch (_) {} recaptcha = null; }
-    $('#oerr').textContent = 'OTP नहीं भेजा जा सका। नंबर देश कोड के साथ जाँचें और फिर Get OTP दबाएँ।';
+    $('#oerr').textContent = fbErrorText(e);
   }
 });
 
