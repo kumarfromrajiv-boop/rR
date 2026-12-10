@@ -1,13 +1,14 @@
 # Main file: serves the pages and connects all parts. Up to hub.MAX_JOBS tasks run at the same time (5 browsers).
 # Every request carries the user's id (uid), so each user's tasks, chat and memory stay separate.
 import ipaddress
+import json
 import os
 import socket
 from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 import uvicorn
 
 load_dotenv()
@@ -17,6 +18,8 @@ import part2_ai_router as part2
 import part6_checker as part6
 import part8_files as part8
 import part9_progress as part9
+import part10_notify as notify
+import part11_account as account
 from page import HTML
 
 app = FastAPI()
@@ -168,6 +171,25 @@ async def api_reply(request: Request):
     return {"ok": True}
 
 
+@app.post("/api/account")
+async def api_account(request: Request):
+    """The phone was verified by Firebase. This gives the account of that phone number (new or existing)."""
+    body = await get_json(request)
+    try:
+        r = account.verify(str(body.get("idToken") or ""))
+    except Exception:
+        return JSONResponse({"error": "Verification failed. Try again."}, status_code=401)
+    return {"ok": True, **r}
+
+
+@app.post("/api/fcm_token")
+async def api_fcm_token(request: Request):
+    """A phone gives its notification token. It is saved for this user (uid) only."""
+    body = await get_json(request)
+    notify.save_token(str(body.get("uid") or ""), str(body.get("token") or ""))
+    return {"ok": True}
+
+
 @app.get("/api/events")
 async def api_events(request: Request):
     return hub.attach(request, request.query_params.get("job"))
@@ -176,6 +198,39 @@ async def api_events(request: Request):
 @app.get("/api/work")
 async def api_work(request: Request):
     return part9.attach(request)
+
+
+# Firebase web settings and the notification key come from Render's environment, never from the code.
+# FIREBASE_WEB_CONFIG = the firebaseConfig JSON. FIREBASE_VAPID_KEY = the Web Push key.
+@app.get("/api/firebase_config")
+async def api_firebase_config():
+    try:
+        cfg = json.loads(os.getenv("FIREBASE_WEB_CONFIG") or "{}")
+    except Exception:
+        cfg = {}
+    return {"config": cfg or None, "vapid": os.getenv("FIREBASE_VAPID_KEY") or ""}
+
+
+SW_TEMPLATE = """importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
+importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
+firebase.initializeApp(__CONFIG__);
+const messaging = firebase.messaging();
+messaging.onBackgroundMessage(payload => {
+  const t = (payload.notification && payload.notification.title) || 'AI Browser';
+  const b = (payload.notification && payload.notification.body) || '';
+  self.registration.showNotification(t, { body: b });
+});
+"""
+
+
+@app.get("/firebase-messaging-sw.js")
+async def firebase_sw():
+    cfg = os.getenv("FIREBASE_WEB_CONFIG") or "{}"
+    try:
+        json.loads(cfg)
+    except Exception:
+        cfg = "{}"
+    return Response(SW_TEMPLATE.replace("__CONFIG__", cfg), media_type="application/javascript")
 
 
 if __name__ == "__main__":
