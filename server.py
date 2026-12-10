@@ -200,15 +200,28 @@ async def api_work(request: Request):
     return part9.attach(request)
 
 
-# Firebase web settings and the notification key come from Render's environment, never from the code.
-# FIREBASE_WEB_CONFIG = the firebaseConfig JSON. FIREBASE_VAPID_KEY = the Web Push key.
+# Firebase web settings. Only the API key is secret-like, so it comes from Render's environment (FIREBASE_API_KEY).
+# The other values are public identifiers of the project and are written here.
+FIREBASE_PUBLIC = {
+    "authDomain": "quizsprint-f3cc3.firebaseapp.com",
+    "projectId": "quizsprint-f3cc3",
+    "storageBucket": "quizsprint-f3cc3.firebasestorage.app",
+    "messagingSenderId": "717826315570",
+    "appId": "1:717826315570:web:bd11faad18803777cff32b",
+    "measurementId": "G-4PD1GYTH0S",
+}
+
+
+def firebase_config() -> dict:
+    api_key = os.getenv("FIREBASE_API_KEY") or ""
+    if not api_key:
+        return {}
+    return {"apiKey": api_key, **FIREBASE_PUBLIC}
+
+
 @app.get("/api/firebase_config")
 async def api_firebase_config():
-    try:
-        cfg = json.loads(os.getenv("FIREBASE_WEB_CONFIG") or "{}")
-    except Exception:
-        cfg = {}
-    return {"config": cfg or None, "vapid": os.getenv("FIREBASE_VAPID_KEY") or ""}
+    return {"config": firebase_config() or None, "vapid": os.getenv("FIREBASE_VAPID_KEY") or ""}
 
 
 SW_TEMPLATE = """importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
@@ -225,12 +238,8 @@ messaging.onBackgroundMessage(payload => {
 
 @app.get("/firebase-messaging-sw.js")
 async def firebase_sw():
-    cfg = os.getenv("FIREBASE_WEB_CONFIG") or "{}"
-    try:
-        json.loads(cfg)
-    except Exception:
-        cfg = "{}"
-    return Response(SW_TEMPLATE.replace("__CONFIG__", cfg), media_type="application/javascript")
+    return Response(SW_TEMPLATE.replace("__CONFIG__", json.dumps(firebase_config())),
+                    media_type="application/javascript")
 
 
 if __name__ == "__main__":
