@@ -1,6 +1,7 @@
-# Part 2: the AI. Two kinds of AI:
-# - the chat AI (AI चैट, GPT 5.6 Sol): talks to the user, and helps the work AI when it meets a problem it cannot solve.
-# - the work AI (one conversation per task, chosen in the ⋮ panel, Haiku 5.5 by default): does the browser work.
+# Part 2: the AI. Three keys, three jobs:
+# - the chat AI (AI चैट, GPT 5.6 Sol): talks to the user. Key: AI_API_KEY_CHAT.
+# - the work AI (Claude Haiku 5.5, one conversation per task): does the browser work. Key: SERVER_API_KEY_CLAUDE.
+# - the server AI (ChatGPT GPT 5.6 Sol): helps when the work AI meets a problem. Key: SERVER_API_KEY_CHATGPT.
 import asyncio
 import json
 import os
@@ -16,9 +17,10 @@ import part9_progress as part9
 
 BASE = os.getenv("AI_BASE_URL") or "https://api.aicredits.in/v1"
 MODEL = os.getenv("AI_MODEL") or "claude-haiku-5.5"                  # work AI (Claude Haiku 5.5)
-MODEL_CHAT = os.getenv("AI_MODEL_CHAT") or "openai/gpt-5.6-sol"      # chat AI (GPT 5.6 Sol)
+MODEL_CHAT = os.getenv("AI_MODEL_CHAT") or "openai/gpt-5.6-sol"      # chat AI and server AI (GPT 5.6 Sol)
 AI_MODELS = {"claude": MODEL, "chat": MODEL_CHAT}
-AI_KEY_NAMES = {"claude": "AI_API_KEY_CLAUDE", "chat": "AI_API_KEY_CHAT"}
+AI_KEY_NAMES = {"claude": "SERVER_API_KEY_CLAUDE", "chat": "AI_API_KEY_CHAT"}   # work AI key, chat AI key
+SERVER_KEY_NAME = "SERVER_API_KEY_CHATGPT"                                       # server AI key (helps with problems)
 
 SYSTEM = """You operate a real web browser on a server to finish the user's task.
 Reply ONLY with JSON: {"to":"part3" or "part1","message":"short text","action":{...}}
@@ -56,7 +58,7 @@ Reply ONLY with JSON: {"to":"part3" or "part1","message":"short text","action":{
 - TASK AND WEBSITES: the user message may say "TASK:" (what this task is and the time it was asked) and "WEBSITES: ..." (how many
   websites this task has opened, which are still running, which are finished). Use this to know where the task stands.
   Do not repeat this to the user unless they ask.
-- If you get "SOLUTION", it is a fix for a problem you met (from the saved memory or from the chat assistant). Apply it now.
+- If you get "SOLUTION", it is a fix for a problem you met (from the saved memory or from the server AI). Apply it now.
   Never tell the user about the problem or the solution unless the user has to decide something.
 Actions: {"type":"goto","url":""} {"type":"click","id":N} {"type":"type","id":N,"text":"","enter":false}
 {"type":"press","key":"Enter"} {"type":"scroll"} {"type":"read"} {"type":"done"} {"type":"chat_setup","input_id":N,"send_id":M}
@@ -66,7 +68,7 @@ If you get ERROR, try another way, or ask the user via part1.
 When the task is finished, reply with "to":"part1" and {"type":"done"}, and "message" = the final result for the user.
 Write messages in the user's language."""
 
-CHAT_SYSTEM = """You are the chat assistant of AI Browser. The work AI of one browser (its number is given) met a problem.
+SERVER_SYSTEM = """You are the server AI of AI Browser. The work AI of one browser (its number is given) met a problem.
 You see this user's saved chat and the similar earlier parts. Reply ONLY with JSON:
 {"solution":"a short fix the work AI can try now, in plain words", "ask":"a short question to the user in the user's language"}
 - Use "solution" when the saved chat or your knowledge gives a clear fix.
@@ -139,15 +141,15 @@ async def _post(model: str, key: str, messages: list[dict], max_tokens: int = 10
 
 
 async def ask(messages: list[dict], job: dict) -> str:
-    """The work AI of this task."""
+    """The work AI of this task (Claude, SERVER_API_KEY_CLAUDE)."""
     text, tokens = await _post(chosen_model(job), key_for_chosen(job), messages)
     job["tokens"] = job.get("tokens", 0) + tokens
     return text
 
 
 async def chat_ai(messages: list[dict], job: dict) -> str:
-    """The chat AI (talks to the user, helps with problems)."""
-    text, tokens = await _post(MODEL_CHAT, _key(AI_KEY_NAMES["chat"]), messages, 600)
+    """The server AI that helps with problems (ChatGPT, SERVER_API_KEY_CHATGPT)."""
+    text, tokens = await _post(MODEL_CHAT, _key(SERVER_KEY_NAME), messages, 600)
     job["tokens"] = job.get("tokens", 0) + tokens
     return text
 
@@ -189,9 +191,8 @@ async def route(msgs: list[dict], job: dict) -> dict:
 
 
 async def help_problem(job: dict, hub, problem: str, action) -> str:
-    """A work AI problem. Order: 1) the user's own saved solutions, 2) the chat AI (it may ask the user),
-    3) the user's answer. Returns the fix for the work AI, or '' if there is none.
-    The user is only asked when the chat AI cannot solve it."""
+    """A work AI problem. Order: 1) the user's own saved solutions, 2) the server AI (it may ask the user),
+    3) the user's answer. Returns the fix for the work AI, or '' if there is none."""
     uid = job.get("uid") or "anon"
     slot = job.get("slot")
     pid = memory.save_problem(uid, job["id"], slot, problem)
@@ -203,7 +204,7 @@ async def help_problem(job: dict, hub, problem: str, action) -> str:
     hist = memory.history(uid, 40)
     hist_text = "\n".join(f"{h['role']}: {h['text']}" for h in hist)[-6000:] or "none"
     ctx = [
-        {"role": "system", "content": CHAT_SYSTEM},
+        {"role": "system", "content": SERVER_SYSTEM},
         {"role": "user", "content": f"BROWSER NUMBER: {slot}\nPROBLEM: {problem}\n"
                                     f"WORK DONE: {json.dumps(action, ensure_ascii=False)}\n\n"
                                     f"SAVED CHAT OF THIS USER (latest):\n{hist_text}\n\n"
