@@ -242,5 +242,45 @@ async def firebase_sw():
                     media_type="application/javascript")
 
 
+# Phone number rules, by country code: (country name, allowed number of digits after the code).
+PHONE_RULES = {
+    "91": ("भारत", [10]),
+    "1": ("USA / Canada", [10]),
+    "44": ("UK", [10]),
+    "971": ("UAE", [9]),
+    "977": ("Nepal", [10]),
+    "92": ("Pakistan", [10]),
+    "880": ("Bangladesh", [10]),
+    "61": ("Australia", [9]),
+    "65": ("Singapore", [8]),
+    "49": ("Germany", [10, 11]),
+}
+
+
+@app.get("/api/countries")
+async def api_countries():
+    return [{"code": c, "name": n} for c, (n, _) in PHONE_RULES.items()]
+
+
+@app.post("/api/phone_check")
+async def api_phone_check(request: Request):
+    """Checks the number for the chosen country. Returns the full number (+code...) or the missing/extra digits."""
+    body = await get_json(request)
+    code = str(body.get("country") or "91")
+    rule = PHONE_RULES.get(code)
+    if rule is None:
+        return {"ok": False, "error": "यह देश सूची में नहीं है।"}
+    name, lengths = rule
+    digits = "".join(ch for ch in str(body.get("number") or "") if ch.isdigit())
+    if digits.startswith("0") and len(digits) > lengths[0]:
+        digits = digits[1:]
+    if len(digits) in lengths:
+        return {"ok": True, "e164": "+" + code + digits}
+    need = " या ".join(str(x) for x in lengths)
+    if len(digits) < min(lengths):
+        return {"ok": False, "error": f"{name} के नंबर में {need} अंक चाहिए। अभी {len(digits)} अंक हैं। बाकी अंक पूरे करें।"}
+    return {"ok": False, "error": f"{name} के नंबर में {need} अंक चाहिए। अभी {len(digits)} अंक हैं। ज़्यादा अंक हटाएँ।"}
+
+
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "3000")))
