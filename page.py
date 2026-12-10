@@ -200,15 +200,16 @@ textarea{min-height:76px;resize:vertical}
   <div class="row"><button class="btn alt" id="nnot" type="button">Not now</button><button class="btn" id="nallow" type="button">Allow</button></div>
 </div></main>
 
-<!-- Account step 3: OTP. Get OTP shows a box below for the code -->
+<!-- Account step 3: OTP. Get OTP sends an SMS code; the 6 digits are checked automatically -->
 <main id="otp" hidden><div class="card">
   <h2 class="ptitle">OTP भेजें</h2>
   <p class="intro">नंबर: <b id="onum"></b></p>
   <div class="row"><button class="btn" id="getotp" type="button">Get OTP</button></div>
+  <div id="recaptcha-container"></div>
   <div id="otpbox" class="card" style="padding:14px" hidden>
-    <label for="otpin">OTP दर्ज करें</label>
-    <input id="otpin" type="text" inputmode="numeric" maxlength="6" placeholder="6 अंकों का OTP" autocomplete="one-time-code">
-    <div class="row"><button class="btn" id="otpgo" type="button">Verify</button></div>
+    <label for="otpin">SMS का 6 अंकों का OTP</label>
+    <input id="otpin" type="text" inputmode="numeric" maxlength="6" placeholder="------" autocomplete="one-time-code">
+    <p id="ostatus" class="hint" role="status"></p>
   </div>
   <p id="oerr" class="err" role="alert"></p>
   <div class="row"><button class="btn alt" id="oskip" type="button">Skip</button></div>
@@ -310,7 +311,7 @@ textarea{min-height:76px;resize:vertical}
 
 <script>
 // A random id for this phone (kept in localStorage). Every request carries it, so each user's data stays separate.
-const UID = (() => {
+let UID = (() => {
   try {
     let u = localStorage.getItem('aib_uid');
     if (!u) { u = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2)); localStorage.setItem('aib_uid', u); }
@@ -318,6 +319,15 @@ const UID = (() => {
   } catch (e) { return 'anon'; }
 })();
 
+// The Firebase settings come from the server (Render environment), not from this file.
+let VAPID_KEY = '';
+let FIREBASE_CONFIG = null;
+let cfgReady = null;
+function loadConfig() {
+  if (!cfgReady) cfgReady = fetch('/api/firebase_config').then(r => r.json())
+    .then(j => { VAPID_KEY = j.vapid || ''; FIREBASE_CONFIG = j.config || null; }).catch(() => {});
+  return cfgReady;
+}
 const $ = s => document.querySelector(s);
 const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: UID, ...(b || {}) }) });
 
@@ -358,31 +368,116 @@ $('#pnext').addEventListener('click', () => {
 });
 $('#pskip').addEventListener('click', () => { location.hash = 'chat'; });
 $('#nallow').addEventListener('click', async () => {
-  try { if ('Notification' in window) await Notification.requestPermission(); } catch (e) {}
+  setupPush();
   location.hash = 'otp';
 });
 $('#nnot').addEventListener('click', () => { location.hash = 'otp'; });
+// ---- OTP by SMS (Firebase Phone Auth). The 6 digits are checked as soon as they are typed. ----
+const FB_SDK = ['https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js',
+                'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js'];
+let confirmation = null, recaptcha = null, otpBusy = false;
+
+function loadScript(src) {
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+}
+async function fbAuth() {
+  await loadConfig();
+  if (!FIREBASE_CONFIG) throw new Error('firebase settings missing');
+  if (!window.firebase) { for (const s of FB_SDK) await loadScript(s); }
+  if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+  return firebase.auth();
+}
+// The number in the full form (+ and country code). Ten digits without a code are taken as India (+91).
+function e164(v) {
+  const d = String(v || '').replace(/[^0-9+]/g, '');
+  if (d.startsWith('+')) return d;
+  return d.length === 10 ? '+91' + d : '+' + d;
+}
+function setStatus(text, ok) {
+  const s = $('#ostatus');
+  s.textContent = text;
+  s.style.color = ok ? 'var(--good)' : '';
+  s.style.fontWeight = ok ? '600' : '';
+}
+
 $('#getotp').addEventListener('click', async () => {
   $('#oerr').textContent = '';
+  otpBusy = false;
   try {
-    const r = await post('/api/otp/send', { mobile });
-    if (r.ok) { $('#otpbox').hidden = false; $('#otpin').focus(); return; }
-  } catch (e) {}
-  $('#oerr').textContent = 'OTP सेवा अभी चालू नहीं है। आप Skip करके ऐप इस्तेमाल कर सकते हैं।';
-});
-$('#otpgo').addEventListener('click', async () => {
-  const code = $('#otpin').value.trim();
-  $('#oerr').textContent = '';
-  if (!/^[0-9]{6}$/.test(code)) { $('#oerr').textContent = '6 अंकों का OTP लिखिए।'; return; }
-  try {
-    const r = await post('/api/otp/verify', { mobile, code });
-    if (r.ok) { location.hash = 'chat'; return; }
-    $('#oerr').textContent = (await r.json()).error || 'OTP सही नहीं है।';
+    const auth = await fbAuth();
+    if (!recaptcha) recaptcha = new firebase.auth.RecaptchaVerifier('recaptcha-container', { size: 'invisible' });
+    confirmation = await auth.signInWithPhoneNumber(e164(mobile), recaptcha);
+    $('#otpbox').hidden = false;
+    $('#otpin').value = '';
+    setStatus('OTP आपके फ़ोन पर SMS से आएगा। 6 अंक लिखते ही अपने-आप जाँच होगी।');
+    $('#otpin').focus();
   } catch (e) {
-    $('#oerr').textContent = 'OTP जाँच नहीं हो सकी। Skip करके आगे बढ़िए।';
+    if (recaptcha) { try { recaptcha.clear(); } catch (_) {} recaptcha = null; }
+    $('#oerr').textContent = 'OTP नहीं भेजा जा सका। नंबर देश कोड के साथ जाँचें और फिर Get OTP दबाएँ।';
   }
 });
+
+$('#otpin').addEventListener('input', () => {
+  const code = $('#otpin').value.replace(/\D/g, '').slice(0, 6);
+  $('#otpin').value = code;
+  if (code.length === 6 && !otpBusy) verifyOtp(code);
+});
+
+async function verifyOtp(code) {
+  if (!confirmation) return;
+  otpBusy = true;
+  $('#oerr').textContent = '';
+  setStatus('प्रोसेसिंग हो रही है…');
+  try {
+    const cred = await confirmation.confirm(code);
+    setStatus('वेरिफिकेशन हो रहा है…');
+    const idToken = await cred.user.getIdToken();
+    const r = await fetch('/api/account', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'verify failed');
+    UID = j.uid;
+    try { localStorage.setItem('aib_uid', UID); } catch (e) {}
+    try { await firebase.auth().signOut(); } catch (e) {}
+    setStatus(j.existing
+      ? '✓ वेरिफिकेशन हो गया। इस नंबर का पुराना अकाउंट खुल रहा है।'
+      : '✓ वेरिफिकेशन हो गया। नया अकाउंट बन गया है।', true);
+    setTimeout(() => { location.hash = 'chat'; }, 1500);
+  } catch (e) {
+    otpBusy = false;
+    setStatus('');
+    $('#oerr').textContent = 'OTP सही नहीं है या समय निकल गया। सही OTP लिखें, या Get OTP फिर से दबाएँ।';
+  }
+}
+
 $('#oskip').addEventListener('click', () => { location.hash = 'chat'; });
+
+
+// ---- Notifications (Firebase Cloud Messaging) ----
+// Asks for permission, gets this phone's token, and saves it on the server for this user (uid).
+let fcmReady = null;
+async function setupPush() {
+  try {
+    await loadConfig();
+    if (!FIREBASE_CONFIG || !VAPID_KEY) return;
+    if (!('serviceWorker' in navigator) || !('Notification' in window)) return;
+    if (Notification.permission !== 'granted') {
+      const p = await Notification.requestPermission();
+      if (p !== 'granted') return;
+    }
+    if (!window.firebase) await loadFirebase();
+    const reg = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
+    const messaging = firebase.messaging();
+    const token = await messaging.getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
+    if (token) await post('/api/fcm_token', { token });
+  } catch (e) { /* notifications are optional: the app works without them */ }
+}
+function loadFirebase() {
+  const load = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+  return load('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js')
+    .then(() => load('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js'))
+    .then(() => firebase.initializeApp(FIREBASE_CONFIG));
+}
 
 // ---- The + sheet ----
 function openSheet() { $('#sheet').hidden = false; $('#sheetbg').hidden = false; }
@@ -672,7 +767,7 @@ function listen() {
     curMsgs.push({ role, text: m.text });
     addLocal(role, m.text);
     saveCur();
-    if (isDone) addNote(m.text);
+    if (isDone) { addNote(m.text); try { if (document.hidden && Notification.permission === 'granted') new Notification('AI Browser', { body: m.text.slice(0, 120) }); } catch (e) {} }
   };
 }
 
