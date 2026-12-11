@@ -18,7 +18,7 @@ import part2_ai_router as part2
 import part6_checker as part6
 import part8_files as part8
 import part9_progress as part9
-import part10_notify as notify
+import part10_push as notify
 import part11_account as account
 from page import HTML
 
@@ -213,7 +213,8 @@ FIREBASE_PUBLIC = {
 
 
 def firebase_config() -> dict:
-    api_key = os.getenv("FIREBASE_API_KEY") or ""
+    # Remove spaces and quotes that can get copied along with the value in Render.
+    api_key = (os.getenv("FIREBASE_API_KEY") or "").strip().strip('"').strip("'").strip()
     if not api_key:
         return {}
     return {"apiKey": api_key, **FIREBASE_PUBLIC}
@@ -284,3 +285,4 @@ async def api_phone_check(request: Request):
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "3000")))
+
