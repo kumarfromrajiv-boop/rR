@@ -1,4 +1,4 @@
-"""Part 10: sends Firebase notifications to a user's phone when a task finishes.
+"""Part 10: sends push notifications (Firebase Cloud Messaging) to a user's phone when a task finishes.
 Tokens are saved per user (uid) in a small JSON file in DATA_DIR. The service account key is read from
 the Render environment variable FIREBASE_SERVICE_ACCOUNT_JSON. It is never written into code or chat."""
 import json
