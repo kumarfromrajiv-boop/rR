@@ -26,7 +26,7 @@ h1{font-size:clamp(2rem,6vw,3.6rem);line-height:1.08;margin:0;letter-spacing:-.0
 #phone,#notify,#otp{max-width:640px;margin:0 auto;padding:24px 16px 48px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;display:grid;gap:16px}
 label{font-weight:600}
-input[type=tel],input[type=text],textarea,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font:inherit}
+input[type=tel],input[type=text],input[type=email],input[type=password],textarea,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font:inherit}
 textarea{min-height:76px;resize:vertical}
 ::placeholder{color:var(--muted);opacity:1}
 .hint{color:var(--muted);font-weight:400;font-size:.9rem}
@@ -181,7 +181,7 @@ textarea{min-height:76px;resize:vertical}
     </div>
     <h1>Welcome to AI Browser</h1>
   </div>
-  <div class="wbottom"><a class="btn wide" href="#phone">Create account</a></div>
+  <div class="wbottom"><a class="btn wide" href="#notify">Create account</a></div>
 </main>
 
 <!-- Account step 1: mobile number. Skip = use the app without an account -->
@@ -201,19 +201,39 @@ textarea{min-height:76px;resize:vertical}
   <div class="row"><button class="btn alt" id="nnot" type="button">Not now</button><button class="btn" id="nallow" type="button">Allow</button></div>
 </div></main>
 
-<!-- Account step 3: OTP. Get OTP sends an SMS code; the 6 digits are checked automatically -->
+<!-- Account step 3: sign in with Google. No SMS and no phone number. -->
 <main id="otp" hidden><div class="card">
-  <h2 class="ptitle">OTP भेजें</h2>
-  <p class="intro">नंबर: <b id="onum"></b></p>
-  <div class="row"><button class="btn" id="getotp" type="button">Get OTP</button></div>
-  <div id="recaptcha-container"></div>
-  <div id="otpbox" class="card" style="padding:14px" hidden>
-    <label for="otpin">SMS का 6 अंकों का OTP</label>
-    <input id="otpin" type="text" inputmode="numeric" maxlength="6" placeholder="------" autocomplete="one-time-code">
-    <p id="ostatus" class="hint" role="status"></p>
-  </div>
+  <h2 class="ptitle">अपना अकाउंट बनाएँ</h2>
+  <p class="intro">Gmail से लॉगिन करें। उसी Gmail से पहले बना अकाउंट अपने-आप खुल जाएगा।</p>
+  <div class="row"><button class="btn" id="gbtn" type="button">Continue with Google</button></div>
+  <div class="row"><button class="btn alt" id="gemail" type="button">Continue with Email</button></div>
+  <p id="ostatus" class="hint" role="status"></p>
   <p id="oerr" class="err" role="alert"></p>
   <div class="row"><button class="btn alt" id="oskip" type="button">Skip</button></div>
+</div></main>
+
+<!-- Account step 4: sign in with email. An existing email asks for its password. A new email gets a code first. -->
+<main id="email" hidden><div class="card">
+  <h2 class="ptitle">ईमेल से लॉगिन</h2>
+  <div id="estep1">
+    <div><label for="eaddr">ईमेल</label><input id="eaddr" type="email" inputmode="email" placeholder="name@gmail.com" autocomplete="email"></div>
+    <div class="row"><button class="btn" id="enext" type="button">Next</button></div>
+  </div>
+  <div id="estep2" hidden>
+    <p class="intro" id="epass_intro"></p>
+    <div><label for="epass">पासवर्ड</label><input id="epass" type="password" autocomplete="current-password"></div>
+    <div class="row"><button class="btn" id="elogin" type="button">Login</button></div>
+  </div>
+  <div id="estep3" hidden>
+    <div><label for="eotp">ईमेल पर आया 6 अंकों का OTP</label><input id="eotp" type="text" inputmode="numeric" maxlength="6" placeholder="------" autocomplete="one-time-code"></div>
+  </div>
+  <div id="estep4" hidden>
+    <div><label for="enewpass">नया पासवर्ड (कम से कम 6 अक्षर)</label><input id="enewpass" type="password" autocomplete="new-password"></div>
+    <div class="row"><button class="btn" id="ecreate" type="button">अकाउंट बनाएँ</button></div>
+  </div>
+  <p id="estatus" class="hint" role="status"></p>
+  <p id="eerr" class="err" role="alert"></p>
+  <div class="row"><button class="btn alt" id="eback" type="button">वापस</button></div>
 </div></main>
 
 <!-- The + sheet: Camera, Photos, Files (tap one; the sheet closes) -->
@@ -336,7 +356,7 @@ let chosenAI = 'chat';
 let attached = [];
 let mobile = '';
 let country = '91';
-const PAGES = ['phone', 'notify', 'otp', 'chat'];
+const PAGES = ['phone', 'notify', 'otp', 'email', 'chat'];
 
 // The task this chat page is showing (its id from the server). Every message, question and reply goes to it.
 let jobId = null;        // the task on screen now (null = none yet)
@@ -355,7 +375,8 @@ let cut = 0;             // how many messages of this saved chat came before the
 function show() {
   const p = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'welcome';
   ['welcome', ...PAGES].forEach(n => { $('#' + n).hidden = n !== p; });
-  if (p === 'otp') { $('#onum').textContent = mobile || '—'; $('#otpbox').hidden = true; $('#oerr').textContent = ''; }
+  if (p === 'otp') { $('#oerr').textContent = ''; setStatus(''); }
+  if (p === 'email') { showEStep(1); eErr(''); }
   if (p === 'chat' && !fresh && !viewOnly && !es) { if (!curId) restoreCur(); listen(); }
 }
 addEventListener('hashchange', show);
@@ -375,10 +396,9 @@ $('#nallow').addEventListener('click', async () => {
   location.hash = 'otp';
 });
 $('#nnot').addEventListener('click', () => { location.hash = 'otp'; });
-// ---- OTP by SMS (Firebase Phone Auth). The 6 digits are checked as soon as they are typed. ----
+// ---- Sign in with Google (Firebase Auth). The Gmail decides the account. ----
 const FB_SDK = ['https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js',
                 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js'];
-let confirmation = null, recaptcha = null, otpBusy = false;
 
 function loadScript(src) {
   return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
@@ -391,101 +411,161 @@ async function fbAuth() {
   if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
   return firebase.auth();
 }
-// The number in the full form (+ and country code). Ten digits without a code are taken as India (+91).
-function e164(v) {
-  const d = String(v || '').replace(/[^0-9+]/g, '');
-  if (d.startsWith('+')) return d;
-  return d.length === 10 ? '+91' + d : '+' + d;
-}
 function setStatus(text, ok) {
-  const s = $('#ostatus');
+  const s = !$('#email').hidden ? $('#estatus') : $('#ostatus');
   s.textContent = text;
   s.style.color = ok ? 'var(--good)' : '';
   s.style.fontWeight = ok ? '600' : '';
 }
-
 function fbErrorText(e) {
   const c = (e && e.code) || (e && e.message) || 'unknown';
   const map = {
     'config-missing': 'Render में FIREBASE_API_KEY नहीं पढ़ी गई। नाम और deploy जाँचें।',
-    'auth/operation-not-allowed': 'Firebase में Phone sign-in चालू नहीं है। Authentication → Sign-in method → Phone → Enable करें।',
+    'auth/operation-not-allowed': 'Firebase में Google sign-in चालू नहीं है। Authentication → Sign-in method → Google → Enable करें।',
     'auth/unauthorized-domain': 'यह डोमेन Firebase की Authorized domains में नहीं है। quizsprint.shop जोड़ें।',
     'auth/invalid-api-key': 'API key गलत है। Render में FIREBASE_API_KEY जाँचें।',
-    'auth/invalid-phone-number': 'नंबर Firebase को सही नहीं लगा। देश चुनकर नंबर दोबारा लिखें।',
-    'auth/too-many-requests': 'बहुत कोशिशें हो गईं। कुछ देर बाद फिर करें।',
-    'auth/quota-exceeded': 'SMS की सीमा खत्म हो गई है। Firebase का प्लान या बिलिंग जाँचें।',
-    'auth/billing-not-enabled': 'इस देश में SMS के लिए Firebase बिलिंग (Blaze) चालू करनी होगी।',
-    'timeout': 'OTP भेजने में बहुत देर लगी। इंटरनेट जाँचें, और 1 मिनट बाद फिर Get OTP दबाएँ।',
-    'auth/captcha-check-failed': 'सुरक्षा जाँच विफल हुई। पेज रीफ़्रेश करके फिर कोशिश करें।',
+    'auth/popup-closed-by-user': 'Google विंडो बंद हो गई। फिर से Continue with Google दबाएँ।',
+    'auth/cancelled-popup-request': 'लॉगिन रद्द हुआ। फिर से Continue with Google दबाएँ।',
+    'timeout': 'बहुत देर लगी। इंटरनेट जाँचें और फिर कोशिश करें।',
   };
-  return map[c] || ('OTP नहीं भेजा जा सका। कोड: ' + c);
+  return map[c] || ('Google लॉगिन नहीं हो सका। कोड: ' + c);
 }
-$('#getotp').addEventListener('click', async () => {
+
+// After Google says yes: the server finds or makes the account for this Gmail.
+async function finishLogin(user) {
+  setStatus('वेरिफिकेशन हो रहा है…');
+  const idToken = await user.getIdToken();
+  const r = await fetch('/api/account', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ idToken }) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || 'verify failed');
+  UID = j.uid;
+  try { localStorage.setItem('aib_uid', UID); } catch (e) {}
+  try { await firebase.auth().signOut(); } catch (e) {}
+  setStatus(j.existing
+    ? '✓ वेरिफिकेशन हो गया। इस Gmail का पुराना अकाउंट खुल रहा है।'
+    : '✓ वेरिफिकेशन हो गया। नया अकाउंट बन गया है।', true);
+  setTimeout(() => { location.hash = 'chat'; }, 1500);
+}
+
+$('#gbtn').addEventListener('click', async () => {
   $('#oerr').textContent = '';
-  otpBusy = false;
-  $('#otpbox').hidden = false;
-  setStatus('OTP भेजा जा रहा है… (सर्वर पहली बार जागने में 30 से 60 सेकंड ले सकता है)');
-  let full;
-  try {
-    const r = await Promise.race([
-      post('/api/phone_check', { country: country, number: mobile }),
-      new Promise((_, rej) => setTimeout(() => rej({ code: 'timeout' }), 45000))
-    ]);
-    const j = await r.json();
-    if (!j.ok) { $('#oerr').textContent = j.error; return; }
-    full = j.e164;
-  } catch (e) { $('#oerr').textContent = 'सर्वर से जाँच नहीं हो सकी। फिर कोशिश करें।'; return; }
+  setStatus('Google लॉगिन खुल रहा है…');
   try {
     const auth = await fbAuth();
-    if (!recaptcha) recaptcha = new firebase.auth.RecaptchaVerifier('recaptcha-container', { size: 'invisible' });
-    confirmation = await Promise.race([
-      auth.signInWithPhoneNumber(full, recaptcha),
-      new Promise((_, rej) => setTimeout(() => rej({ code: 'timeout' }), 45000))
-    ]);
-    $('#otpbox').hidden = false;
-    $('#otpin').value = '';
-    setStatus('OTP आपके फ़ोन पर SMS से आएगा। 6 अंक लिखते ही अपने-आप जाँच होगी।');
-    $('#otpin').focus();
+    const provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    const cred = await auth.signInWithPopup(provider);
+    await finishLogin(cred.user);
   } catch (e) {
-    if (recaptcha) { try { recaptcha.clear(); } catch (_) {} recaptcha = null; }
+    if (e && e.code === 'auth/popup-blocked') {
+      // The phone blocked the popup: use a full-page Google login instead (finished on the next load)
+      try {
+        const auth = await fbAuth();
+        const provider = new firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        localStorage.setItem('aib_redirect', '1');
+        await auth.signInWithRedirect(provider);
+        return;
+      } catch (_) {}
+    }
+    setStatus('');
     $('#oerr').textContent = fbErrorText(e);
   }
 });
 
-$('#otpin').addEventListener('input', () => {
-  const code = $('#otpin').value.replace(/\D/g, '').slice(0, 6);
-  $('#otpin').value = code;
-  if (code.length === 6 && !otpBusy) verifyOtp(code);
-});
-
-async function verifyOtp(code) {
-  if (!confirmation) return;
-  otpBusy = true;
-  $('#oerr').textContent = '';
-  setStatus('प्रोसेसिंग हो रही है…');
+// Back from the full-page Google login: finish the sign-in here
+(async () => {
+  if (localStorage.getItem('aib_redirect') !== '1') return;
+  localStorage.removeItem('aib_redirect');
   try {
-    const cred = await confirmation.confirm(code);
-    setStatus('वेरिफिकेशन हो रहा है…');
-    const idToken = await cred.user.getIdToken();
-    const r = await fetch('/api/account', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ idToken }) });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || 'verify failed');
-    UID = j.uid;
-    try { localStorage.setItem('aib_uid', UID); } catch (e) {}
-    try { await firebase.auth().signOut(); } catch (e) {}
-    setStatus(j.existing
-      ? '✓ वेरिफिकेशन हो गया। इस नंबर का पुराना अकाउंट खुल रहा है।'
-      : '✓ वेरिफिकेशन हो गया। नया अकाउंट बन गया है।', true);
-    setTimeout(() => { location.hash = 'chat'; }, 1500);
-  } catch (e) {
-    otpBusy = false;
-    setStatus('');
-    $('#oerr').textContent = 'OTP सही नहीं है या समय निकल गया। सही OTP लिखें, या Get OTP फिर से दबाएँ।';
-  }
-}
+    const auth = await fbAuth();
+    const res = await auth.getRedirectResult();
+    if (res && res.user) { location.hash = 'otp'; await finishLogin(res.user); }
+  } catch (e) { location.hash = 'otp'; $('#oerr').textContent = fbErrorText(e); }
+})();
 
 $('#oskip').addEventListener('click', () => { location.hash = 'chat'; });
+
+// ---- Email login: an existing email asks for its password; a new email gets a code first, then a password ----
+let eAddr = '';
+function showEStep(n) { ['estep1', 'estep2', 'estep3', 'estep4'].forEach((id, i) => { $('#' + id).hidden = (i + 1) !== n; }); }
+function eErr(t) { $('#eerr').textContent = t || ''; }
+function emailErrorText(e) {
+  const c = (e && e.code) || (e && e.message) || 'unknown';
+  const map = {
+    'config-missing': 'Render में FIREBASE_API_KEY नहीं पढ़ी गई। नाम और deploy जाँचें।',
+    'auth/wrong-password': 'पासवर्ड गलत है।',
+    'auth/invalid-credential': 'पासवर्ड गलत है।',
+    'auth/user-not-found': 'इस ईमेल का अकाउंट नहीं मिला।',
+    'auth/email-already-in-use': 'इस ईमेल से अकाउंट पहले से है। ऊपर से लॉगिन करें।',
+    'auth/weak-password': 'पासवर्ड कमज़ोर है। कम से कम 6 अक्षर लिखें।',
+    'auth/invalid-email': 'ईमेल सही नहीं है।',
+    'auth/too-many-requests': 'बहुत कोशिशें हो गईं। कुछ देर बाद फिर करें।',
+    'auth/operation-not-allowed': 'Firebase में Email/Password चालू नहीं है। Authentication → Sign-in method → Email/Password → Enable करें।',
+  };
+  return map[c] || ('लॉगिन नहीं हो सका। कोड: ' + c);
+}
+$('#gemail').addEventListener('click', () => { location.hash = 'email'; });
+$('#eback').addEventListener('click', () => { location.hash = 'otp'; });
+
+$('#enext').addEventListener('click', async () => {
+  eErr('');
+  eAddr = $('#eaddr').value.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(eAddr)) { eErr('सही ईमेल लिखें (जैसे name@gmail.com)।'); return; }
+  setStatus('जाँच हो रही है… (सर्वर पहली बार जागने में 30 से 60 सेकंड लग सकते हैं)');
+  try {
+    const j = await (await post('/api/email/exists', { email: eAddr })).json();
+    if (j.exists) {
+      setStatus('');
+      $('#epass_intro').textContent = eAddr + ' का अकाउंट मिल गया। पासवर्ड लिखें।';
+      showEStep(2); $('#epass').focus();
+    } else {
+      const s = await (await post('/api/email/send_otp', { email: eAddr })).json();
+      if (!s.ok) { setStatus(''); eErr(s.error); return; }
+      showEStep(3); $('#eotp').value = '';
+      setStatus(eAddr + ' पर OTP भेजा गया है। 6 अंक लिखें।');
+      $('#eotp').focus();
+    }
+  } catch (e) { setStatus(''); eErr('सर्वर से जवाब नहीं आया। फिर कोशिश करें।'); }
+});
+
+$('#elogin').addEventListener('click', async () => {
+  eErr('');
+  const pass = $('#epass').value;
+  if (!pass) { eErr('पासवर्ड लिखें।'); return; }
+  setStatus('लॉगिन हो रहा है…');
+  try {
+    const auth = await fbAuth();
+    const cred = await auth.signInWithEmailAndPassword(eAddr, pass);
+    await finishLogin(cred.user);
+  } catch (e) { setStatus(''); eErr(emailErrorText(e)); }
+});
+
+$('#eotp').addEventListener('input', async () => {
+  const code = $('#eotp').value.replace(/\D/g, '').slice(0, 6);
+  $('#eotp').value = code;
+  if (code.length !== 6) return;
+  eErr('');
+  try {
+    const j = await (await post('/api/email/check_otp', { email: eAddr, code })).json();
+    if (!j.ok) { eErr(j.error); $('#eotp').value = ''; return; }
+    setStatus('');
+    showEStep(4); $('#enewpass').focus();
+  } catch (e) { eErr('सर्वर से जवाब नहीं आया। फिर कोशिश करें।'); }
+});
+
+$('#ecreate').addEventListener('click', async () => {
+  eErr('');
+  const pass = $('#enewpass').value;
+  if (pass.length < 6) { eErr('पासवर्ड कम से कम 6 अक्षर का हो।'); return; }
+  setStatus('अकाउंट बन रहा है…');
+  try {
+    const auth = await fbAuth();
+    const cred = await auth.createUserWithEmailAndPassword(eAddr, pass);
+    await finishLogin(cred.user);
+  } catch (e) { setStatus(''); eErr(emailErrorText(e)); }
+});
 
 
 // ---- Notifications (Firebase Cloud Messaging) ----
