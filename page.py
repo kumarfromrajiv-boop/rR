@@ -415,6 +415,7 @@ function fbErrorText(e) {
     'auth/too-many-requests': 'बहुत कोशिशें हो गईं। कुछ देर बाद फिर करें।',
     'auth/quota-exceeded': 'SMS की सीमा खत्म हो गई है। Firebase का प्लान या बिलिंग जाँचें।',
     'auth/billing-not-enabled': 'इस देश में SMS के लिए Firebase बिलिंग (Blaze) चालू करनी होगी।',
+    'timeout': 'OTP भेजने में बहुत देर लगी। इंटरनेट जाँचें, और 1 मिनट बाद फिर Get OTP दबाएँ।',
     'auth/captcha-check-failed': 'सुरक्षा जाँच विफल हुई। पेज रीफ़्रेश करके फिर कोशिश करें।',
   };
   return map[c] || ('OTP नहीं भेजा जा सका। कोड: ' + c);
@@ -422,9 +423,14 @@ function fbErrorText(e) {
 $('#getotp').addEventListener('click', async () => {
   $('#oerr').textContent = '';
   otpBusy = false;
+  $('#otpbox').hidden = false;
+  setStatus('OTP भेजा जा रहा है… (सर्वर पहली बार जागने में 30 से 60 सेकंड ले सकता है)');
   let full;
   try {
-    const r = await post('/api/phone_check', { country: country, number: mobile });
+    const r = await Promise.race([
+      post('/api/phone_check', { country: country, number: mobile }),
+      new Promise((_, rej) => setTimeout(() => rej({ code: 'timeout' }), 45000))
+    ]);
     const j = await r.json();
     if (!j.ok) { $('#oerr').textContent = j.error; return; }
     full = j.e164;
@@ -432,7 +438,10 @@ $('#getotp').addEventListener('click', async () => {
   try {
     const auth = await fbAuth();
     if (!recaptcha) recaptcha = new firebase.auth.RecaptchaVerifier('recaptcha-container', { size: 'invisible' });
-    confirmation = await auth.signInWithPhoneNumber(full, recaptcha);
+    confirmation = await Promise.race([
+      auth.signInWithPhoneNumber(full, recaptcha),
+      new Promise((_, rej) => setTimeout(() => rej({ code: 'timeout' }), 45000))
+    ]);
     $('#otpbox').hidden = false;
     $('#otpin').value = '';
     setStatus('OTP आपके फ़ोन पर SMS से आएगा। 6 अंक लिखते ही अपने-आप जाँच होगी।');
