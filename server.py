@@ -81,6 +81,14 @@ async def api_task(request: Request):
     if sbs and not steps:
         return JSONResponse({"error": "Write the steps, or turn off Step by step."}, status_code=400)
 
+    # Credits first: a user without an account, or with no credits left, cannot start a task.
+    if not part6.has_credit(uid):
+        if not part6.is_account(uid):
+            msg = "काम करने के लिए पहले अकाउंट बनाइए। अकाउंट बनने पर 25 फ़्री क्रेडिट मिलेंगे।"
+        else:
+            msg = "आपके क्रेडिट खत्म हो गए हैं। नया काम करने के लिए क्रेडिट खरीदिए।"
+        return JSONResponse({"error": msg}, status_code=402)
+
     full = {"error": "Server is full: the maximum number of tasks is running. Try again soon."}
     if hub.is_busy():
         return JSONResponse(full, status_code=409)
