@@ -37,6 +37,8 @@ textarea{min-height:76px;resize:vertical}
 ::placeholder{color:var(--muted);opacity:1}
 .hint{color:var(--muted);font-weight:400;font-size:.9rem}
 .err{color:var(--bad);min-height:1.4em;margin:0}
+.credbar{margin:0 12px 8px;padding:8px 12px;border-radius:10px;color:#000;font-size:.9rem;font-weight:600;background:#d9a066}
+.credbar.ok{background:#86efac}
 .ptitle{margin:0;font-size:1.3rem}
 .intro{margin:0;color:var(--muted)}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
@@ -329,7 +331,7 @@ textarea{min-height:76px;resize:vertical}
     </div>
   </div>
 
-  <p id="credits" class="hint" style="margin:0 16px;"></p>
+  <p id="credits" class="credbar"></p>
   <form class="composer" id="form">
     <div id="attach"></div>
     <textarea id="text" rows="1" placeholder="Reply to the AI…" autocomplete="off" aria-label="Message"></textarea>
@@ -372,6 +374,7 @@ async function loadCredits() {
     const el = $('#credits');
     if (!el) return;
     el.textContent = j.account ? ('बचे हुए क्रेडिट: ' + j.balance) : 'अकाउंट बनाने पर 25 फ़्री क्रेडिट मिलेंगे।';
+    el.classList.toggle('ok', !!j.account && j.balance >= 25);
   } catch (e) {}
 }
 // The bell (notifications) shows only on an empty new chat, not while a chat has messages
