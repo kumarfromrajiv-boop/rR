@@ -3,7 +3,7 @@ HTML = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI Browser</title>
 <style>
-:root{--bg:#04060b;--panel:#0a1220;--field:#060b15;--ink:#e8f0ff;--muted:#7f93b5;--line:#1c2d4d;--blue:#2563eb;--blue2:#6aa5ff;--userbg:#1a2b4a;--bad:#ff6b6b;--warn:#ffb454;--good:#34d399}
+:root{--bg:#ffffff;--panel:#ffffff;--field:#f1f5f9;--ink:#0f172a;--muted:#64748b;--line:#dbe3f0;--blue:#2563eb;--blue2:#1d4ed8;--userbg:#dbeafe;--usertext:#1e3a8a;--bad:#dc2626;--warn:#d97706;--good:#059669}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -40,9 +40,9 @@ textarea{min-height:76px;resize:vertical}
 #log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
 .msg{max-width:82%;padding:10px 14px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere}
 /* Your message: right side, light bubble */
-.msg.user{align-self:flex-end;background:var(--userbg);border:1px solid var(--line);border-bottom-right-radius:4px}
+.msg.user{align-self:flex-end;background:var(--userbg);color:var(--usertext);border:1px solid var(--line);border-bottom-right-radius:4px}
 /* AI message: left side, no bubble, with a robot icon in front */
-.msg.ai{align-self:flex-start;display:flex;gap:8px;align-items:flex-start;background:transparent;color:#cfe0ff;padding:10px 4px}
+.msg.ai{align-self:flex-start;display:flex;gap:8px;align-items:flex-start;background:transparent;color:var(--ink);padding:10px 4px}
 .msg.ai::before{content:"🤖";flex:none;font-size:1.1rem;line-height:1.5}
 .msg.step{align-self:flex-end;border:1px dashed var(--line);color:var(--muted);font-size:.9rem;padding:6px 12px}
 
@@ -65,10 +65,10 @@ textarea{min-height:76px;resize:vertical}
 #modelname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* The Select model sheet: black, slides up from the bottom */
-#modelsheet{background:#000;padding:16px 16px 28px}
+#modelsheet{background:var(--panel);padding:16px 16px 28px}
 .mhead{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;margin-bottom:18px;text-align:center;font-weight:600;font-size:1.15rem}
 .mlist{border-radius:18px;overflow:hidden;display:grid;gap:2px}
-.mitem{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;border:0;background:#141417;color:var(--ink);padding:14px 18px;text-align:left;font:inherit;cursor:pointer}
+.mitem{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;border:0;background:var(--field);color:var(--ink);padding:14px 18px;text-align:left;font:inherit;cursor:pointer}
 .mitem b{display:block;font-weight:500;font-size:1.1rem}
 .mitem small{display:block;color:var(--muted);font-size:.9rem}
 .mitem .tick{color:var(--blue2);font-size:1.5rem;visibility:hidden}
@@ -124,7 +124,7 @@ textarea{min-height:76px;resize:vertical}
 .pline{display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:600}
 .legend{display:grid;gap:6px;font-size:.9rem;color:var(--muted);padding-top:6px;border-top:1px solid var(--line)}
 .lrow{display:flex;gap:8px;align-items:center}
-.wtick{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#04060b;flex:none}
+.wtick{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#ffffff;flex:none}
 .wtick.blue{background:var(--blue2)}
 .wtick.yellow{background:var(--warn)}
 .wtick.green{background:var(--good)}
@@ -144,8 +144,8 @@ textarea{min-height:76px;resize:vertical}
 @keyframes spin{to{transform:rotate(360deg)}}
 .wdone{color:var(--good);font-weight:600}
 .smodel{position:relative}
-.mpick{width:100%;display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#141417;color:var(--ink);font:inherit;cursor:pointer}
-.mdrop{position:absolute;left:0;right:0;top:calc(100% + 6px);background:#141417;border:1px solid var(--line);border-radius:12px;overflow:hidden;z-index:5;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.mpick{width:100%;display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--field);color:var(--ink);font:inherit;cursor:pointer}
+.mdrop{position:absolute;left:0;right:0;top:calc(100% + 6px);background:var(--field);border:1px solid var(--line);border-radius:12px;overflow:hidden;z-index:5;box-shadow:0 8px 24px rgba(0,0,0,.5)}
 .mdrop button{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:transparent;color:var(--ink);padding:12px 14px;font:inherit;cursor:pointer;text-align:left}
 .mdrop button+button{border-top:1px solid var(--line)}
 .mdrop .tick{color:var(--blue2);visibility:hidden}
@@ -173,10 +173,10 @@ textarea{min-height:76px;resize:vertical}
   <div class="wtop">
     <div class="logo" aria-label="AI Browser logo">
       <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="60" cy="60" r="56" fill="#0a1220" stroke="#2563eb" stroke-width="4"/>
+        <circle cx="60" cy="60" r="56" fill="#ffffff" stroke="#2563eb" stroke-width="4"/>
         <circle cx="60" cy="60" r="36" fill="none" stroke="#6aa5ff" stroke-width="3"/>
         <circle cx="60" cy="24" r="6" fill="#6aa5ff"/>
-        <text x="60" y="72" text-anchor="middle" font-size="30" font-weight="700" fill="#e8f0ff" font-family="system-ui,sans-serif">AI</text>
+        <text x="60" y="72" text-anchor="middle" font-size="30" font-weight="700" fill="#0f172a" font-family="system-ui,sans-serif">AI</text>
       </svg>
     </div>
     <h1>Welcome to AI Browser</h1>
