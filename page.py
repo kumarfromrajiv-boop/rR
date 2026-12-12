@@ -1,9 +1,9 @@
 """The whole website (black + blue design) as one Python string."""
 HTML = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI Browser</title>
+<title>Doerix AI</title>
 <style>
-:root{--bg:#ffffff;--panel:#ffffff;--field:#f1f5f9;--ink:#0f172a;--muted:#64748b;--line:#dbe3f0;--blue:#2563eb;--blue2:#1d4ed8;--userbg:#dbeafe;--usertext:#1e3a8a;--bad:#dc2626;--warn:#d97706;--good:#059669}
+:root{--bg:#04060b;--panel:#0a1220;--field:#060b15;--ink:#e8f0ff;--muted:#7f93b5;--line:#1c2d4d;--blue:#2563eb;--blue2:#6aa5ff;--userbg:#1a2b4a;--usertext:#e8f0ff;--bad:#ff6b6b;--warn:#ffb454;--good:#34d399}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -21,6 +21,7 @@ h1{font-size:clamp(2rem,6vw,3.6rem);line-height:1.08;margin:0;letter-spacing:-.0
 .about h2{margin:0;font-size:1.25rem}
 .about p{margin:0;color:var(--ink)}
 .about ul{margin:0;padding-left:20px;display:grid;gap:6px}
+.about ul ul{margin-top:6px}
 .wbottom{width:100%;max-width:420px}
 .btn.wide{display:block;width:100%;text-align:center;padding:16px 24px;font-size:1.05rem}
 
@@ -70,7 +71,7 @@ textarea{min-height:76px;resize:vertical}
 #modelname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* The Select model sheet: black, slides up from the bottom */
-#modelsheet{background:var(--panel);padding:16px 16px 28px}
+#modelsheet{background:#000;padding:16px 16px 28px}
 .mhead{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;margin-bottom:18px;text-align:center;font-weight:600;font-size:1.15rem}
 .mlist{border-radius:18px;overflow:hidden;display:grid;gap:2px}
 .mitem{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;border:0;background:var(--field);color:var(--ink);padding:14px 18px;text-align:left;font:inherit;cursor:pointer}
@@ -129,7 +130,7 @@ textarea{min-height:76px;resize:vertical}
 .pline{display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:600}
 .legend{display:grid;gap:6px;font-size:.9rem;color:var(--muted);padding-top:6px;border-top:1px solid var(--line)}
 .lrow{display:flex;gap:8px;align-items:center}
-.wtick{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#ffffff;flex:none}
+.wtick{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#04060b;flex:none}
 .wtick.blue{background:var(--blue2)}
 .wtick.yellow{background:var(--warn)}
 .wtick.green{background:var(--good)}
@@ -177,9 +178,9 @@ textarea{min-height:76px;resize:vertical}
 <main id="welcome">
   <div class="wtop">
     <p class="topword">साइन अप</p>
-    <div class="logo" aria-label="AI Browser logo">
+    <div class="logo" aria-label="Doerix AI logo">
       <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="60" cy="60" r="56" fill="#ffffff" stroke="#2563eb" stroke-width="4"/>
+        <circle cx="60" cy="60" r="56" fill="#0a1220" stroke="#2563eb" stroke-width="4"/>
         <circle cx="60" cy="60" r="36" fill="none" stroke="#6aa5ff" stroke-width="3"/>
         <circle cx="60" cy="24" r="6" fill="#6aa5ff"/>
         <text x="60" y="72" text-anchor="middle" font-size="30" font-weight="700" fill="#0f172a" font-family="system-ui,sans-serif">AI</text>
@@ -187,16 +188,19 @@ textarea{min-height:76px;resize:vertical}
     </div>
   </div>
   <div class="wbottom"><a class="btn wide" href="#otp">Create account</a></div>
-  <section class="about" aria-label="AI Browser के बारे में">
-    <h2>AI Browser के बारे में</h2>
-    <p>इस वेबसाइट पर आप एक बार में 5 ब्राउज़र खुलवाकर, 5 ब्राउज़र पर एक साथ काम करवा सकते हैं।</p>
-    <p>आप अपना काम बताइए, हमारा सर्वर और AI दोनों मिलकर आपका वह काम पूरा करेंगे।</p>
-    <p>अगर कोई एरर आएगा या दिक्कत आएगी, तो आपको बता दिया जाएगा।</p>
-    <p>और जो भी काम पूरा हो रहा है, और जो भी फ़ैसला लिया गया है, वह भी आपको बता दिया जाएगा।</p>
-    <p>इस वेबसाइट पर कुल दो AI हैं: Claude और ChatGPT। इन दोनों के मॉडल नीचे दिए गए हैं:</p>
+  <section class="about" aria-label="Doerix AI के बारे में">
+    <h2>Doerix AI के बारे में</h2>
     <ul>
-      <li>Claude: Haiku 5.5</li>
-      <li>ChatGPT: GPT 5.6 Sol</li>
+      <li>एक बार में 5 ब्राउज़र खुलवाकर, 5 ब्राउज़र पर एक साथ काम करवा सकते हैं।</li>
+      <li>आप अपना काम बताइए, हमारा सर्वर और AI दोनों मिलकर आपका वह काम पूरा करेंगे।</li>
+      <li>अगर कोई एरर आएगा या दिक्कत आएगी, तो आपको बता दिया जाएगा।</li>
+      <li>जो भी काम पूरा हो रहा है, और जो भी फ़ैसला लिया गया है, वह भी आपको बता दिया जाएगा।</li>
+      <li>इस वेबसाइट पर कुल दो AI मॉडल हैं:
+        <ul>
+          <li>Claude: Haiku 5.5</li>
+          <li>ChatGPT: GPT 5.6 Sol</li>
+        </ul>
+      </li>
     </ul>
   </section>
 </main>
@@ -294,7 +298,7 @@ textarea{min-height:76px;resize:vertical}
 <!-- Side menu: old chats, and New chat at the bottom -->
 <div id="drawerbg" class="drawerbg" hidden></div>
 <aside id="drawer" class="drawer" hidden aria-label="Menu">
-  <h3>AI Browser</h3>
+  <h3>Doerix AI</h3>
   <div class="sec">Chats</div>
   <div id="chatlist"></div>
   <button class="btn" type="button" id="newchat">+ New chat</button>
@@ -304,7 +308,7 @@ textarea{min-height:76px;resize:vertical}
 <main id="chat" hidden>
   <div class="chathead">
     <button class="round" type="button" id="menubtn" aria-label="Menu" title="मेन्यू">☰</button>
-    <span id="ctitle">AI Browser</span>
+    <span id="ctitle">Doerix AI</span>
     <button class="round bell" type="button" id="bell" aria-label="Notifications" title="नोटिफिकेशन">🔔<span id="bdot" class="dot" hidden></span></button>
     <button class="round" type="button" id="dots" aria-label="चल रहे काम" title="चल रहे काम">⋮</button>
   </div>
@@ -1224,7 +1228,7 @@ function newChat() {
   stopListening();
   viewOnly = null; fresh = true; curId = null; curMsgs = []; baseMsgs = []; cut = 0; jobId = null;
   try { localStorage.setItem('aib_cur', ''); } catch (e) {}
-  $('#ctitle').textContent = 'AI Browser';
+  $('#ctitle').textContent = 'Doerix AI';
   $('#log').innerHTML = '';
   closeDrawer();
   location.hash = 'chat';
@@ -1246,7 +1250,7 @@ function taskStarted(newJob, target) {
   curId = target.curId; baseMsgs = target.baseMsgs; curMsgs = []; cut = baseMsgs.length;
   viewOnly = null; fresh = false;
   const c = curId ? loadChats().find(x => x.id === curId) : null;
-  $('#ctitle').textContent = c ? (c.title || 'चैट') : 'AI Browser';
+  $('#ctitle').textContent = c ? (c.title || 'चैट') : 'Doerix AI';
   showAsk(null);
   listen();
 }
