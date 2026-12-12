@@ -181,7 +181,7 @@ textarea{min-height:76px;resize:vertical}
     </div>
     <h1>Welcome to AI Browser</h1>
   </div>
-  <div class="wbottom"><a class="btn wide" href="#notify">Create account</a></div>
+  <div class="wbottom"><a class="btn wide" href="#otp">Create account</a></div>
 </main>
 
 <!-- Account step 1: mobile number. Skip = use the app without an account -->
@@ -192,13 +192,6 @@ textarea{min-height:76px;resize:vertical}
   <div><label for="mobile">मोबाइल नंबर (बिना देश कोड के)</label><input id="mobile" type="tel" inputmode="tel" placeholder="98765 43210" autocomplete="tel"></div>
   <p id="perr" class="err" role="alert"></p>
   <div class="row"><button class="btn alt" id="pskip" type="button">Skip</button><button class="btn" id="pnext" type="button">Next</button></div>
-</div></main>
-
-<!-- Account step 2: notifications (Allow or Not now) -->
-<main id="notify" hidden><div class="card">
-  <h2 class="ptitle">नोटिफिकेशन की अनुमति दें</h2>
-  <p class="intro">ताकि काम पूरा होने या किसी सवाल पर आपको खबर मिल सके।</p>
-  <div class="row"><button class="btn alt" id="nnot" type="button">Not now</button><button class="btn" id="nallow" type="button">Allow</button></div>
 </div></main>
 
 <!-- Account step 3: sign in with Google. No SMS and no phone number. -->
@@ -341,12 +334,11 @@ let UID = (() => {
 })();
 
 // The Firebase settings come from the server (Render environment), not from this file.
-let VAPID_KEY = '';
 let FIREBASE_CONFIG = null;
 let cfgReady = null;
 function loadConfig() {
   if (!cfgReady) cfgReady = fetch('/api/firebase_config').then(r => r.json())
-    .then(j => { VAPID_KEY = j.vapid || ''; FIREBASE_CONFIG = j.config || null; }).catch(() => {});
+    .then(j => { FIREBASE_CONFIG = j.config || null; }).catch(() => {});
   return cfgReady;
 }
 const $ = s => document.querySelector(s);
@@ -356,7 +348,7 @@ let chosenAI = 'chat';
 let attached = [];
 let mobile = '';
 let country = '91';
-const PAGES = ['phone', 'notify', 'otp', 'email', 'chat'];
+const PAGES = ['phone', 'otp', 'email', 'chat'];
 
 // The task this chat page is showing (its id from the server). Every message, question and reply goes to it.
 let jobId = null;        // the task on screen now (null = none yet)
@@ -388,14 +380,9 @@ $('#pnext').addEventListener('click', () => {
   if (!v) { $('#perr').textContent = 'मोबाइल नंबर लिखिए।'; return; }
   mobile = v;
   country = $('#country').value || '91';
-  location.hash = 'notify';
-});
-$('#pskip').addEventListener('click', () => { location.hash = 'chat'; });
-$('#nallow').addEventListener('click', async () => {
-  setupPush();
   location.hash = 'otp';
 });
-$('#nnot').addEventListener('click', () => { location.hash = 'otp'; });
+$('#pskip').addEventListener('click', () => { location.hash = 'chat'; });
 // ---- Sign in with Google (Firebase Auth). The Gmail decides the account. ----
 const FB_SDK = ['https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js',
                 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js'];
@@ -567,32 +554,6 @@ $('#ecreate').addEventListener('click', async () => {
   } catch (e) { setStatus(''); eErr(emailErrorText(e)); }
 });
 
-
-// ---- Notifications (Firebase Cloud Messaging) ----
-// Asks for permission, gets this phone's token, and saves it on the server for this user (uid).
-let fcmReady = null;
-async function setupPush() {
-  try {
-    await loadConfig();
-    if (!FIREBASE_CONFIG || !VAPID_KEY) return;
-    if (!('serviceWorker' in navigator) || !('Notification' in window)) return;
-    if (Notification.permission !== 'granted') {
-      const p = await Notification.requestPermission();
-      if (p !== 'granted') return;
-    }
-    if (!window.firebase) await loadFirebase();
-    const reg = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
-    const messaging = firebase.messaging();
-    const token = await messaging.getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
-    if (token) await post('/api/fcm_token', { token });
-  } catch (e) { /* notifications are optional: the app works without them */ }
-}
-function loadFirebase() {
-  const load = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
-  return load('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js')
-    .then(() => load('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js'))
-    .then(() => firebase.initializeApp(FIREBASE_CONFIG));
-}
 
 // ---- The + sheet ----
 function openSheet() { $('#sheet').hidden = false; $('#sheetbg').hidden = false; }
@@ -882,7 +843,7 @@ function listen() {
     curMsgs.push({ role, text: m.text });
     addLocal(role, m.text);
     saveCur();
-    if (isDone) { addNote(m.text); try { if (document.hidden && Notification.permission === 'granted') new Notification('AI Browser', { body: m.text.slice(0, 120) }); } catch (e) {} }
+    if (isDone) addNote(m.text);
   };
 }
 
