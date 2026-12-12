@@ -363,6 +363,8 @@ function loadConfig() {
   return cfgReady;
 }
 const $ = s => document.querySelector(s);
+// The bell (notifications) shows only on an empty new chat, not while a chat has messages
+function bellView() { $('#bell').hidden = $('#log').children.length > 0; }
 
 
 const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: UID, ...(b || {}) }) });
@@ -390,6 +392,7 @@ let cut = 0;             // how many messages of this saved chat came before the
 function show() {
   const p = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'welcome';
   ['welcome', ...PAGES].forEach(n => { $('#' + n).hidden = n !== p; });
+  bellView();
   if (p === 'otp') { $('#oerr').textContent = ''; setStatus(''); }
   if (p === 'email') { showEStep(1); eErr(''); }
   if (p === 'chat' && !fresh && !viewOnly && !es) { if (!curId) restoreCur(); listen(); }
@@ -842,6 +845,7 @@ function addLocal(role, text) {
   const d = document.createElement('div');
   d.className = 'msg ' + role; d.textContent = text;
   $('#log').appendChild(d); $('#log').scrollTop = $('#log').scrollHeight;
+  bellView();
 }
 function renderMsgs(list) {
   $('#log').innerHTML = '';
@@ -1230,6 +1234,7 @@ function newChat() {
   try { localStorage.setItem('aib_cur', ''); } catch (e) {}
   $('#ctitle').textContent = 'Doerix AI';
   $('#log').innerHTML = '';
+  bellView();
   closeDrawer();
   location.hash = 'chat';
 }
