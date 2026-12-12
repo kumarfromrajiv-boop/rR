@@ -1,5 +1,6 @@
 # Main file: serves the pages and connects all parts. Up to hub.MAX_JOBS tasks run at the same time (5 browsers).
 # Every request carries the user's id (uid), so each user's tasks, chat and memory stay separate.
+import asyncio
 import ipaddress
 import json
 import os
@@ -8,7 +9,7 @@ from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse
 import uvicorn
 
 load_dotenv()
@@ -18,8 +19,8 @@ import part2_ai_router as part2
 import part6_checker as part6
 import part8_files as part8
 import part9_progress as part9
-import part10_push as notify
 import part11_account as account
+import part12_email as email_otp
 from page import HTML
 
 app = FastAPI()
@@ -182,14 +183,6 @@ async def api_account(request: Request):
     return {"ok": True, **r}
 
 
-@app.post("/api/fcm_token")
-async def api_fcm_token(request: Request):
-    """A phone gives its notification token. It is saved for this user (uid) only."""
-    body = await get_json(request)
-    notify.save_token(str(body.get("uid") or ""), str(body.get("token") or ""))
-    return {"ok": True}
-
-
 @app.get("/api/events")
 async def api_events(request: Request):
     return hub.attach(request, request.query_params.get("job"))
@@ -222,25 +215,7 @@ def firebase_config() -> dict:
 
 @app.get("/api/firebase_config")
 async def api_firebase_config():
-    return {"config": firebase_config() or None, "vapid": os.getenv("FIREBASE_VAPID_KEY") or ""}
-
-
-SW_TEMPLATE = """importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
-importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
-firebase.initializeApp(__CONFIG__);
-const messaging = firebase.messaging();
-messaging.onBackgroundMessage(payload => {
-  const t = (payload.notification && payload.notification.title) || 'AI Browser';
-  const b = (payload.notification && payload.notification.body) || '';
-  self.registration.showNotification(t, { body: b });
-});
-"""
-
-
-@app.get("/firebase-messaging-sw.js")
-async def firebase_sw():
-    return Response(SW_TEMPLATE.replace("__CONFIG__", json.dumps(firebase_config())),
-                    media_type="application/javascript")
+    return {"config": firebase_config() or None}
 
 
 # Phone number rules, by country code: (country name, allowed number of digits after the code).
@@ -285,4 +260,3 @@ async def api_phone_check(request: Request):
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "3000")))
-
