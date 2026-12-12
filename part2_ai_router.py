@@ -136,21 +136,45 @@ async def _post(model: str, key: str, messages: list[dict], max_tokens: int = 10
     if r.status_code >= 400:
         raise RuntimeError(f"AI error {r.status_code}: {r.text[:200]}")
     data = r.json()
-    tokens = int((data.get("usage") or {}).get("total_tokens") or 0)
-    return data["choices"][0]["message"]["content"], tokens
+    usage = data.get("usage") or {}
+    inp = int(usage.get("prompt_tokens") or 0)
+    out = int(usage.get("completion_tokens") or 0)
+    tokens = int(usage.get("total_tokens") or (inp + out))
+    return data["choices"][0]["message"]["content"], tokens, inp, out
+
+
+def _report_usage(job: dict, model: str, input_tokens: int, output_tokens: int) -> None:
+    """Tells Part 6 the input and output tokens of one AI call, and which model it was. Part 6 makes the credits."""
+    if not (input_tokens or output_tokens):
+        return
+    try:
+        import part6_checker as part6
+    except Exception as e:
+        print(f"[part2] part6 not available: {e}", flush=True)
+        return
+    fn = getattr(part6, "add_ai_usage", None)
+    if fn is None:
+        print("[part2] part6 has no add_ai_usage yet", flush=True)
+        return
+    try:
+        fn(job, model, input_tokens, output_tokens)
+    except Exception as e:
+        print(f"[part2] report of tokens to part6 failed: {e}", flush=True)
 
 
 async def ask(messages: list[dict], job: dict) -> str:
     """The work AI of this task (Claude, SERVER_API_KEY_CLAUDE)."""
-    text, tokens = await _post(chosen_model(job), key_for_chosen(job), messages)
+    text, tokens, inp, out = await _post(chosen_model(job), key_for_chosen(job), messages)
     job["tokens"] = job.get("tokens", 0) + tokens
+    _report_usage(job, chosen_model(job), inp, out)
     return text
 
 
 async def chat_ai(messages: list[dict], job: dict) -> str:
     """The server AI that helps with problems (ChatGPT, SERVER_API_KEY_CHATGPT)."""
-    text, tokens = await _post(MODEL_CHAT, _key(SERVER_KEY_NAME), messages, 600)
+    text, tokens, inp, out = await _post(MODEL_CHAT, _key(SERVER_KEY_NAME), messages, 600)
     job["tokens"] = job.get("tokens", 0) + tokens
+    _report_usage(job, MODEL_CHAT, inp, out)
     return text
 
 
