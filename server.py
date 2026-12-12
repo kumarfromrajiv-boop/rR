@@ -183,6 +183,25 @@ async def api_account(request: Request):
     return {"ok": True, **r}
 
 
+@app.post("/api/email/exists")
+async def api_email_exists(request: Request):
+    body = await get_json(request)
+    email = str(body.get("email") or "").strip().lower()
+    return {"exists": await asyncio.to_thread(account.email_has_login, email)}
+
+
+@app.post("/api/email/send_otp")
+async def api_email_send_otp(request: Request):
+    body = await get_json(request)
+    return await asyncio.to_thread(email_otp.send_code, body.get("email"))
+
+
+@app.post("/api/email/check_otp")
+async def api_email_check_otp(request: Request):
+    body = await get_json(request)
+    return email_otp.check_code(body.get("email"), body.get("code"))
+
+
 @app.get("/api/events")
 async def api_events(request: Request):
     return hub.attach(request, request.query_params.get("job"))
