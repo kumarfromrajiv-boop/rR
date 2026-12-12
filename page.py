@@ -329,6 +329,7 @@ textarea{min-height:76px;resize:vertical}
     </div>
   </div>
 
+  <p id="credits" class="hint" style="margin:0 16px;"></p>
   <form class="composer" id="form">
     <div id="attach"></div>
     <textarea id="text" rows="1" placeholder="Reply to the AI…" autocomplete="off" aria-label="Message"></textarea>
@@ -363,6 +364,16 @@ function loadConfig() {
   return cfgReady;
 }
 const $ = s => document.querySelector(s);
+
+// The credits this user has left, shown above the chat box
+async function loadCredits() {
+  try {
+    const j = await (await fetch('/api/credits?uid=' + encodeURIComponent(UID))).json();
+    const el = $('#credits');
+    if (!el) return;
+    el.textContent = j.account ? ('बचे हुए क्रेडिट: ' + j.balance) : 'अकाउंट बनाने पर 25 फ़्री क्रेडिट मिलेंगे।';
+  } catch (e) {}
+}
 // The bell (notifications) shows only on an empty new chat, not while a chat has messages
 function bellView() { $('#bell').hidden = $('#log').children.length > 0; }
 
@@ -395,6 +406,7 @@ function show() {
   bellView();
   if (p === 'otp') { $('#oerr').textContent = ''; setStatus(''); }
   if (p === 'email') { showEStep(1); eErr(''); }
+  if (p === 'chat') loadCredits();
   if (p === 'chat' && !fresh && !viewOnly && !es) { if (!curId) restoreCur(); listen(); }
 }
 addEventListener('hashchange', show);
@@ -1332,6 +1344,7 @@ async function loadCountries() {
 }
 loadCountries();
 show();
+setInterval(loadCredits, 10000);
 </script>
 </body></html>
 """
