@@ -13,7 +13,6 @@ from fastapi.responses import StreamingResponse
 import part5_memory as memory
 import part8_files as part8
 import part9_progress as part9
-import part10_notify as notify
 
 MAX_JOBS = 5                               # how many tasks (browsers) run at the same time
 jobs: dict[str, dict] = {}
@@ -194,7 +193,6 @@ def step(job: dict, t) -> None:
 def finish(job: dict, t) -> None:
     """The task is done (or a 'tell me when' condition happened). The page shows it, and the user's phone gets a notification."""
     emit(job["id"], "done", str(t))
-    notify.send(job.get("uid"), "AI Browser", str(t))
 
 
 async def ask(job: dict, q, questions=None):
@@ -221,4 +219,3 @@ def set_plan(job_id, plan: dict) -> bool:
     job["msg_plan"] = plan
     emit(job["id"], "user", plan["text"])
     return True
-
