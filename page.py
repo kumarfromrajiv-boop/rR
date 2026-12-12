@@ -11,11 +11,16 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-app
 a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--blue2);outline-offset:2px}
 
 /* Page 1: Welcome. Logo and title at the top, Create account at the bottom */
-#welcome{min-height:100%;display:flex;flex-direction:column;justify-content:space-between;align-items:center;text-align:center;gap:24px;padding:48px 24px 32px;border-top:4px solid var(--blue)}
+#welcome{min-height:100%;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;text-align:center;gap:24px;padding:48px 24px 32px;border-top:4px solid var(--blue)}
 .wtop{display:grid;justify-items:center;gap:22px;margin-top:6vh}
 .logo{width:120px;height:120px}
 .logo svg{width:100%;height:100%;display:block}
 h1{font-size:clamp(2rem,6vw,3.6rem);line-height:1.08;margin:0;letter-spacing:-.02em}
+.topword{font-size:1.6rem;font-weight:700;margin:0}
+.about{max-width:640px;width:100%;margin:8px auto 0;text-align:left;display:grid;gap:14px;padding:0 4px 48px}
+.about h2{margin:0;font-size:1.25rem}
+.about p{margin:0;color:var(--ink)}
+.about ul{margin:0;padding-left:20px;display:grid;gap:6px}
 .wbottom{width:100%;max-width:420px}
 .btn.wide{display:block;width:100%;text-align:center;padding:16px 24px;font-size:1.05rem}
 
@@ -171,6 +176,7 @@ textarea{min-height:76px;resize:vertical}
 <!-- Page 1: Welcome. Logo and title at the top, Create account at the bottom -->
 <main id="welcome">
   <div class="wtop">
+    <p class="topword">साइन अप</p>
     <div class="logo" aria-label="AI Browser logo">
       <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
         <circle cx="60" cy="60" r="56" fill="#ffffff" stroke="#2563eb" stroke-width="4"/>
@@ -179,9 +185,20 @@ textarea{min-height:76px;resize:vertical}
         <text x="60" y="72" text-anchor="middle" font-size="30" font-weight="700" fill="#0f172a" font-family="system-ui,sans-serif">AI</text>
       </svg>
     </div>
-    <h1>Welcome to AI Browser</h1>
   </div>
   <div class="wbottom"><a class="btn wide" href="#otp">Create account</a></div>
+  <section class="about" aria-label="AI Browser के बारे में">
+    <h2>AI Browser के बारे में</h2>
+    <p>इस वेबसाइट पर आप एक बार में 5 ब्राउज़र खुलवाकर, 5 ब्राउज़र पर एक साथ काम करवा सकते हैं।</p>
+    <p>आप अपना काम बताइए, हमारा सर्वर और AI दोनों मिलकर आपका वह काम पूरा करेंगे।</p>
+    <p>अगर कोई एरर आएगा या दिक्कत आएगी, तो आपको बता दिया जाएगा।</p>
+    <p>और जो भी काम पूरा हो रहा है, और जो भी फ़ैसला लिया गया है, वह भी आपको बता दिया जाएगा।</p>
+    <p>इस वेबसाइट पर कुल दो AI हैं: Claude और ChatGPT। इन दोनों के मॉडल नीचे दिए गए हैं:</p>
+    <ul>
+      <li>Claude: Haiku 5.5</li>
+      <li>ChatGPT: GPT 5.6 Sol</li>
+    </ul>
+  </section>
 </main>
 
 <!-- Account step 1: mobile number. Skip = use the app without an account -->
