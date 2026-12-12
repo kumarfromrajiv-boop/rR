@@ -214,7 +214,8 @@ async def api_email_check_otp(request: Request):
 async def api_credits(request: Request):
     """The credits this user has left (for the line above the chat box)."""
     uid = str(request.query_params.get("uid") or "anon")[:80]
-    return {"account": part6.is_account(uid), "balance": part6.balance(uid)}
+    # whole credits only, rounded DOWN, so the user never sees more than he really has
+    return {"account": part6.is_account(uid), "balance": part6.display_balance(uid)}
 
 
 @app.get("/api/events")
