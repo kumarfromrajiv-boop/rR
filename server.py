@@ -210,6 +210,13 @@ async def api_email_check_otp(request: Request):
     return email_otp.check_code(body.get("email"), body.get("code"))
 
 
+@app.get("/api/credits")
+async def api_credits(request: Request):
+    """The credits this user has left (for the line above the chat box)."""
+    uid = str(request.query_params.get("uid") or "anon")[:80]
+    return {"account": part6.is_account(uid), "balance": part6.balance(uid)}
+
+
 @app.get("/api/events")
 async def api_events(request: Request):
     return hub.attach(request, request.query_params.get("job"))
