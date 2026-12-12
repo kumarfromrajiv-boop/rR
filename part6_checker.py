@@ -9,6 +9,7 @@ Part 6 turns that into credits and takes them from the user's balance.
 The rates and the starting credits below are the first numbers only; they can be changed here, in one place.
 Balances are kept in a small JSON file in DATA_DIR (on Render: the Persistent Disk)."""
 import json
+import math
 import os
 import re
 import threading
@@ -64,6 +65,12 @@ def balance(uid: str) -> float:
         if acc is None:
             return float(STARTING_CREDITS)
         return round(float(acc.get("balance", STARTING_CREDITS)), 2)
+
+
+def display_balance(uid: str) -> int:
+    """The balance to SHOW the user: a whole number of credits, rounded DOWN (10, 15, 20, 25).
+    Never shows more than the user really has. The exact balance (with decimals) is still kept for the checks."""
+    return int(math.floor(balance(uid)))
 
 
 def has_credit(uid: str) -> bool:
