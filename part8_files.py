@@ -1,14 +1,61 @@
-"""Part 8: files the user sends in the chat (photos, videos, documents). Kept in memory, then sent with the message."""
+"""Part 8: files the user sends in the chat (photos, videos, documents).
+Every file is saved on disk for its user: DATA_DIR/files/<uid>/<file id>.bin, and listed in index.json
+(name, type, kind: file / image / video, size, time). So the user can see his storage later.
+A file is sent to the AI only with a message (take): the AI gets it once, then it stays in the storage."""
 import base64
+import json
+import os
+import re
+import threading
+import time
 import uuid
 
 MAX_BYTES = 8 * 1024 * 1024        # 8 MB per file
-MAX_KEEP = 20                      # files waiting to be used
-FILES: dict[str, dict] = {}
+MAX_PENDING = 20                   # files uploaded but not yet sent with a message
+DATA_DIR = os.getenv("DATA_DIR") or "data"
+ROOT = os.path.join(DATA_DIR, "files")
+_lock = threading.Lock()
+PENDING: dict[str, dict] = {}      # uploaded, waiting for the next message: id -> {name, mime, data}
 
 
-def add(name: str, mime: str, b64: str) -> dict:
-    """Stores one file the page uploaded. Returns its id, to be sent with the next message."""
+def _safe_uid(uid) -> str:
+    s = re.sub(r"[^A-Za-z0-9_-]", "", str(uid or ""))[:80]
+    return s or "anon"
+
+
+def _dir(uid) -> str:
+    return os.path.join(ROOT, _safe_uid(uid))
+
+
+def _kind(mime: str) -> str:
+    m = str(mime or "")
+    if m.startswith("image/"):
+        return "image"
+    if m.startswith("video/"):
+        return "video"
+    return "file"
+
+
+def _mb(b) -> float:
+    return round(int(b or 0) / (1024 * 1024), 2)
+
+
+def _index(uid) -> list[dict]:
+    try:
+        with open(os.path.join(_dir(uid), "index.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return []
+
+
+def _save_index(uid, items: list[dict]) -> None:
+    os.makedirs(_dir(uid), exist_ok=True)
+    with open(os.path.join(_dir(uid), "index.json"), "w", encoding="utf-8") as f:
+        json.dump(items, f)
+
+
+def add(name, mime, b64, uid="anon") -> dict:
+    """Stores one file the page uploaded, for this user. Returns its id, to be sent with the next message."""
     try:
         data = base64.b64decode(b64 or "", validate=True)
     except Exception:
@@ -17,21 +64,64 @@ def add(name: str, mime: str, b64: str) -> dict:
         raise ValueError("फ़ाइल खाली है।")
     if len(data) > MAX_BYTES:
         raise ValueError("फ़ाइल 8 MB से बड़ी है।")
-    while len(FILES) >= MAX_KEEP:
-        FILES.pop(next(iter(FILES)))
     fid = uuid.uuid4().hex
-    FILES[fid] = {"name": str(name or "file")[:120], "mime": str(mime or "application/octet-stream"), "data": data}
-    return {"id": fid, "name": FILES[fid]["name"]}
+    nm = str(name or "file")[:120]
+    mt = str(mime or "application/octet-stream")[:100]
+    kind = _kind(mt)
+    with _lock:
+        os.makedirs(_dir(uid), exist_ok=True)
+        with open(os.path.join(_dir(uid), fid + ".bin"), "wb") as f:
+            f.write(data)
+        items = _index(uid)
+        items.insert(0, {"id": fid, "name": nm, "mime": mt, "kind": kind,
+                         "size": len(data), "ts": int(time.time() * 1000)})
+        _save_index(uid, items)
+        while len(PENDING) >= MAX_PENDING:
+            PENDING.pop(next(iter(PENDING)))
+        PENDING[fid] = {"name": nm, "mime": mt, "data": data}
+    return {"id": fid, "name": nm, "kind": kind}
 
 
 def take(ids) -> list[dict]:
-    """Takes the files of one message. Each file is used once."""
+    """Takes the files of one message, to send them to the AI. Each file is sent once.
+    The copy in the storage stays."""
     out = []
     for i in (ids or [])[:5]:
-        f = FILES.pop(str(i), None)
+        f = PENDING.pop(str(i), None)
         if f:
             out.append(f)
     return out
+
+
+def overview(uid, kind: str = "") -> dict:
+    """The storage of this user: the total, each kind (count and MB), and the list (of one kind if asked)."""
+    items = _index(uid)
+    by = {k: {"count": 0, "bytes": 0} for k in ("file", "image", "video")}
+    for it in items:
+        k = it.get("kind", "file")
+        by.setdefault(k, {"count": 0, "bytes": 0})
+        by[k]["count"] += 1
+        by[k]["bytes"] += int(it.get("size", 0))
+    total = sum(v["bytes"] for v in by.values())
+    shown = [it for it in items if not kind or it.get("kind", "file") == kind]
+    return {
+        "total_mb": _mb(total),
+        "by_kind": {k: {"count": v["count"], "mb": _mb(v["bytes"])} for k, v in by.items()},
+        "items": [{"id": it["id"], "name": it["name"], "mime": it["mime"], "kind": it.get("kind", "file"),
+                   "mb": _mb(it.get("size", 0)), "ts": it.get("ts", 0)} for it in shown],
+    }
+
+
+def read(uid, fid):
+    """One stored file of this user: (its entry, its bytes). None if this user has no such file."""
+    for it in _index(uid):
+        if it["id"] == str(fid):
+            try:
+                with open(os.path.join(_dir(uid), it["id"] + ".bin"), "rb") as f:
+                    return it, f.read()
+            except Exception:
+                return None
+    return None
 
 
 def to_content(text: str, files: list[dict]):
