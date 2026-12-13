@@ -31,6 +31,9 @@ h1{font-size:clamp(2rem,6vw,3.6rem);line-height:1.08;margin:0;letter-spacing:-.0
 .btn.alt{background:transparent;color:var(--blue2);border:1px solid var(--blue)}
 #phone,#otp,#email{max-width:640px;margin:0 auto;padding:24px 16px 48px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;display:grid;gap:16px}
+#settings,#storage{max-width:640px;margin:0 auto;padding:24px 16px 48px}
+.stgview img,.stgview video{max-width:100%;border-radius:10px;display:block}
+.stgview pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px;margin:0}
 label{font-weight:600}
 input[type=tel],input[type=text],input[type=email],input[type=password],textarea,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font:inherit}
 textarea{min-height:76px;resize:vertical}
@@ -252,6 +255,27 @@ textarea{min-height:76px;resize:vertical}
   <div class="row"><button class="btn alt" id="eback" type="button">वापस</button></div>
 </div></main>
 
+<!-- Settings: the account's menu -->
+<main id="settings" hidden><div class="card">
+  <div class="row"><button class="btn alt" id="settingsback" type="button">← वापस</button></div>
+  <h2 class="ptitle">सेटिंग</h2>
+  <div class="row"><button class="btn" id="stgbtn" type="button">स्टोरेज</button></div>
+</div></main>
+
+<!-- Storage: what the user has saved, by type. Tap one to see it -->
+<main id="storage" hidden><div class="card">
+  <div class="row"><button class="btn alt" id="storageback" type="button">← वापस</button></div>
+  <h2 class="ptitle">स्टोरेज</h2>
+  <p id="stgtotal" class="intro"></p>
+  <div class="row">
+    <button class="btn alt" id="tab-file" type="button">फ़ाइलें</button>
+    <button class="btn alt" id="tab-image" type="button">इमेज</button>
+    <button class="btn alt" id="tab-video" type="button">वीडियो</button>
+  </div>
+  <div id="stglist"></div>
+  <div id="stgview" class="stgview" hidden></div>
+</div></main>
+
 <!-- The + sheet: Camera, Photos, Files (tap one; the sheet closes) -->
 <div id="sheetbg" class="sheetbg" hidden></div>
 <div id="sheet" class="sheet" hidden role="dialog" aria-label="Add to chat">
@@ -304,6 +328,7 @@ textarea{min-height:76px;resize:vertical}
   <div class="sec">Chats</div>
   <div id="chatlist"></div>
   <button class="btn" type="button" id="newchat">+ New chat</button>
+  <button class="btn alt" type="button" id="settingsbtn" style="margin-top:8px;width:100%">सेटिंग</button>
 </aside>
 
 <!-- Chat: opens after the account step (created or skipped). Empty until the user types -->
@@ -387,7 +412,7 @@ let chosenAI = 'chat';
 let attached = [];
 let mobile = '';
 let country = '91';
-const PAGES = ['phone', 'otp', 'email', 'chat'];
+const PAGES = ['phone', 'otp', 'email', 'settings', 'storage', 'chat'];
 
 // The task this chat page is showing (its id from the server). Every message, question and reply goes to it.
 let jobId = null;        // the task on screen now (null = none yet)
@@ -410,6 +435,7 @@ function show() {
   if (p === 'otp') { $('#oerr').textContent = ''; setStatus(''); }
   if (p === 'email') { showEStep(1); eErr(''); }
   if (p === 'chat') loadCredits();
+  if (p === 'storage') loadStorage();
   if (p === 'chat' && !fresh && !viewOnly && !es) { if (!curId) restoreCur(); listen(); }
 }
 addEventListener('hashchange', show);
@@ -595,6 +621,71 @@ $('#ecreate').addEventListener('click', async () => {
   } catch (e) { setStatus(''); eErr(emailErrorText(e)); }
 });
 
+
+// ---- Settings and storage: the files, images and videos this user has saved, with the size of each ----
+const STG_LABEL = { file: 'फ़ाइलें', image: 'इमेज', video: 'वीडियो' };
+let stgKind = 'file';
+$('#settingsbtn').addEventListener('click', () => { closeDrawer(); location.hash = 'settings'; });
+$('#stgbtn').addEventListener('click', () => { location.hash = 'storage'; });
+$('#settingsback').addEventListener('click', () => { location.hash = 'chat'; });
+$('#storageback').addEventListener('click', () => { location.hash = 'settings'; });
+['file', 'image', 'video'].forEach(k => $('#tab-' + k).addEventListener('click', () => {
+  stgKind = k; $('#stgview').hidden = true; loadStorage();
+}));
+
+async function loadStorage() {
+  try {
+    const j = await (await fetch('/api/storage?uid=' + encodeURIComponent(UID) + '&kind=' + stgKind)).json();
+    $('#stgtotal').textContent = 'कुल स्टोरेज: ' + j.total_mb + ' MB';
+    ['file', 'image', 'video'].forEach(k => {
+      const mb = (j.by_kind[k] || {}).mb || 0;
+      $('#tab-' + k).textContent = STG_LABEL[k] + ' (' + mb + ' MB)';
+    });
+    const list = $('#stglist');
+    list.innerHTML = '';
+    if (!j.items.length) {
+      const p = document.createElement('p'); p.className = 'hint';
+      p.textContent = 'अभी कोई ' + STG_LABEL[stgKind] + ' नहीं है।';
+      list.appendChild(p); return;
+    }
+    j.items.forEach(it => {
+      const row = document.createElement('button');
+      row.type = 'button'; row.className = 'chatitem';
+      const t = document.createElement('span'); t.className = 'ctitle'; t.textContent = it.name;
+      const s = document.createElement('span'); s.className = 'cdate'; s.textContent = it.mb + ' MB';
+      row.appendChild(t); row.appendChild(s);
+      row.addEventListener('click', () => openStoredFile(it));
+      list.appendChild(row);
+    });
+  } catch (e) { $('#stglist').textContent = 'स्टोरेज नहीं खुला।'; }
+}
+
+// One saved file: an image or a video is shown, a text file is read, anything else is only named
+async function openStoredFile(it) {
+  const view = $('#stgview');
+  const src = '/api/storage/file?uid=' + encodeURIComponent(UID) + '&id=' + encodeURIComponent(it.id);
+  view.innerHTML = '';
+  const back = document.createElement('button');
+  back.type = 'button'; back.className = 'btn alt'; back.textContent = '← सूची पर वापस';
+  back.addEventListener('click', () => { view.hidden = true; });
+  view.appendChild(back);
+  const title = document.createElement('p'); title.className = 'hint'; title.textContent = it.name + ' (' + it.mb + ' MB)';
+  view.appendChild(title);
+  if (it.kind === 'image') {
+    const img = document.createElement('img'); img.src = src; img.alt = it.name; view.appendChild(img);
+  } else if (it.kind === 'video') {
+    const v = document.createElement('video'); v.src = src; v.controls = true; view.appendChild(v);
+  } else if (/^text\/|json/.test(it.mime)) {
+    const pre = document.createElement('pre');
+    try { pre.textContent = await (await fetch(src)).text(); } catch (e) { pre.textContent = 'फ़ाइल नहीं खुली।'; }
+    view.appendChild(pre);
+  } else {
+    const p = document.createElement('p'); p.className = 'intro';
+    p.textContent = 'यह फ़ाइल यहाँ नहीं दिखाई जा सकती।';
+    view.appendChild(p);
+  }
+  view.hidden = false;
+}
 
 // ---- The + sheet ----
 function openSheet() { $('#sheet').hidden = false; $('#sheetbg').hidden = false; }
