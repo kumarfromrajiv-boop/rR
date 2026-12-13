@@ -3,7 +3,7 @@ HTML = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Doerix AI</title>
 <style>
-:root{--bg:#04060b;--panel:#0a1220;--field:#060b15;--ink:#e8f0ff;--muted:#7f93b5;--line:#1c2d4d;--blue:#2563eb;--blue2:#6aa5ff;--userbg:#1a2b4a;--usertext:#e8f0ff;--bad:#ff6b6b;--warn:#ffb454;--good:#34d399}
+:root{--bg:#ffffff;--panel:#ffffff;--field:#f1f5f9;--ink:#0f172a;--muted:#64748b;--line:#dbe3f0;--blue:#2563eb;--blue2:#1d4ed8;--userbg:#dbeafe;--usertext:#1e3a8a;--bad:#dc2626;--warn:#d97706;--good:#059669}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -38,7 +38,7 @@ textarea{min-height:76px;resize:vertical}
 .hint{color:var(--muted);font-weight:400;font-size:.9rem}
 .err{color:var(--bad);min-height:1.4em;margin:0}
 .credbar{margin:0 12px 8px;padding:8px 12px;border-radius:10px;color:#000;font-size:.9rem;font-weight:600;background:#d9a066}
-.credbar.ok{background:#86efac}
+.credbar.ok{background:#d1fae5}
 .ptitle{margin:0;font-size:1.3rem}
 .intro{margin:0;color:var(--muted)}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
@@ -73,7 +73,7 @@ textarea{min-height:76px;resize:vertical}
 #modelname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* The Select model sheet: black, slides up from the bottom */
-#modelsheet{background:#000;padding:16px 16px 28px}
+#modelsheet{background:var(--panel);padding:16px 16px 28px}
 .mhead{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;margin-bottom:18px;text-align:center;font-weight:600;font-size:1.15rem}
 .mlist{border-radius:18px;overflow:hidden;display:grid;gap:2px}
 .mitem{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;border:0;background:var(--field);color:var(--ink);padding:14px 18px;text-align:left;font:inherit;cursor:pointer}
@@ -132,7 +132,7 @@ textarea{min-height:76px;resize:vertical}
 .pline{display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:600}
 .legend{display:grid;gap:6px;font-size:.9rem;color:var(--muted);padding-top:6px;border-top:1px solid var(--line)}
 .lrow{display:flex;gap:8px;align-items:center}
-.wtick{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#04060b;flex:none}
+.wtick{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#ffffff;flex:none}
 .wtick.blue{background:var(--blue2)}
 .wtick.yellow{background:var(--warn)}
 .wtick.green{background:var(--good)}
@@ -182,7 +182,7 @@ textarea{min-height:76px;resize:vertical}
     <p class="topword">साइन अप</p>
     <div class="logo" aria-label="Doerix AI logo">
       <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="60" cy="60" r="56" fill="#0a1220" stroke="#2563eb" stroke-width="4"/>
+        <circle cx="60" cy="60" r="56" fill="#ffffff" stroke="#2563eb" stroke-width="4"/>
         <circle cx="60" cy="60" r="36" fill="none" stroke="#6aa5ff" stroke-width="3"/>
         <circle cx="60" cy="24" r="6" fill="#6aa5ff"/>
         <text x="60" y="72" text-anchor="middle" font-size="30" font-weight="700" fill="#0f172a" font-family="system-ui,sans-serif">AI</text>
