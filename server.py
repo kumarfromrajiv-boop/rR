@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 import uvicorn
 
 load_dotenv()
@@ -156,7 +156,8 @@ async def api_stop(request: Request):
 async def api_upload(request: Request):
     body = await get_json(request)
     try:
-        f = part8.add(body.get("name"), body.get("mime"), body.get("data"))
+        f = part8.add(body.get("name"), body.get("mime"), body.get("data"),
+                      uid=str(body.get("uid") or "anon")[:80])
     except ValueError as e:
         return JSONResponse({"error": str(e)}, status_code=400)
     return {"ok": True, **f}
@@ -216,6 +217,24 @@ async def api_credits(request: Request):
     uid = str(request.query_params.get("uid") or "anon")[:80]
     # whole credits only, rounded DOWN, so the user never sees more than he really has
     return {"account": part6.is_account(uid), "balance": part6.display_balance(uid)}
+
+
+@app.get("/api/storage")
+async def api_storage(request: Request):
+    """What this user has saved: the total, each kind (count, MB), and the list (of one kind if asked)."""
+    uid = str(request.query_params.get("uid") or "anon")[:80]
+    return part8.overview(uid, request.query_params.get("kind") or "")
+
+
+@app.get("/api/storage/file")
+async def api_storage_file(request: Request):
+    """One saved file of this user, to show it (image, video, text)."""
+    uid = str(request.query_params.get("uid") or "anon")[:80]
+    got = part8.read(uid, request.query_params.get("id") or "")
+    if got is None:
+        return JSONResponse({"error": "File not found."}, status_code=404)
+    meta, data = got
+    return Response(content=data, media_type=meta["mime"], headers={"Content-Disposition": "inline"})
 
 
 @app.get("/api/events")
