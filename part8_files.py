@@ -12,6 +12,7 @@ import uuid
 
 MAX_BYTES = 8 * 1024 * 1024        # 8 MB per file
 MAX_PENDING = 20                   # files uploaded but not yet sent with a message
+MAX_TOTAL = 250 * 1024 * 1024      # free space per user: 250 MB
 DATA_DIR = os.getenv("DATA_DIR") or "data"
 ROOT = os.path.join(DATA_DIR, "files")
 _lock = threading.Lock()
@@ -69,6 +70,9 @@ def add(name, mime, b64, uid="anon") -> dict:
     mt = str(mime or "application/octet-stream")[:100]
     kind = _kind(mt)
     with _lock:
+        used = sum(int(it.get("size", 0)) for it in _index(uid))
+        if used + len(data) > MAX_TOTAL:
+            raise ValueError("आपकी 250 MB की जगह भर गई है। कुछ फ़ाइलें हटाकर फिर कोशिश करें।")
         os.makedirs(_dir(uid), exist_ok=True)
         with open(os.path.join(_dir(uid), fid + ".bin"), "wb") as f:
             f.write(data)
@@ -142,3 +146,25 @@ def to_content(text: str, files: list[dict]):
             parts.append({"type": "text", "text": f"The user sent a file named {f['name']} ({mime}). "
                           "You cannot read its content here: ask the user what they need from it."})
     return parts
+
+
+def delete_file(uid, fid) -> bool:
+    """Deletes one saved file of this user (its bytes and its entry). False if this user has no such file."""
+    with _lock:
+        items = _index(uid)
+        hit = next((it for it in items if it["id"] == str(fid)), None)
+        if hit is None:
+            return False
+        try:
+            os.remove(os.path.join(_dir(uid), hit["id"] + ".bin"))
+        except OSError:
+            pass
+        _save_index(uid, [it for it in items if it["id"] != str(fid)])
+    return True
+
+
+def delete_user(uid) -> None:
+    """Deletes ALL saved files of this user (used when the account is deleted)."""
+    import shutil
+    with _lock:
+        shutil.rmtree(_dir(uid), ignore_errors=True)
