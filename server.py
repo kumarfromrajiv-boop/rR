@@ -16,6 +16,7 @@ load_dotenv()
 
 import part1_user as hub
 import part2_ai_router as part2
+import part5_memory as memory
 import part6_checker as part6
 import part8_files as part8
 import part9_progress as part9
@@ -251,6 +252,67 @@ async def api_storage_file(request: Request):
         return JSONResponse({"error": "File not found."}, status_code=404)
     meta, data = got
     return Response(content=data, media_type=meta["mime"], headers={"Content-Disposition": "inline"})
+
+
+@app.get("/api/account")
+async def api_account_profile(request: Request):
+    """The name, the email and the credits of this account (for the Settings page)."""
+    uid = str(request.query_params.get("uid") or "anon")[:80]
+    p = account.profile(uid)
+    if not p.get("found"):
+        return {"found": False}
+    return {**p, "credits": part6.display_balance(uid)}
+
+
+@app.post("/api/account/email/send")
+async def api_account_email_send(request: Request):
+    """Step 1 of changing the email: an OTP goes to the NEW email."""
+    body = await get_json(request)
+    uid = str(body.get("uid") or "anon")[:80]
+    if not part6.is_account(uid):
+        return JSONResponse({"error": "पहले अकाउंट बनाइए।"}, status_code=402)
+    new_email = str(body.get("email") or "").strip().lower()
+    if await asyncio.to_thread(account.email_has_login, new_email):
+        return {"ok": False, "error": "इस ईमेल से दूसरा अकाउंट पहले से है।"}
+    return await asyncio.to_thread(email_otp.send_code, new_email)
+
+
+@app.post("/api/account/email/confirm")
+async def api_account_email_confirm(request: Request):
+    """Step 2 of changing the email: the OTP is checked, then the email is changed."""
+    body = await get_json(request)
+    uid = str(body.get("uid") or "anon")[:80]
+    if not part6.is_account(uid):
+        return JSONResponse({"error": "पहले अकाउंट बनाइए।"}, status_code=402)
+    new_email = str(body.get("email") or "").strip().lower()
+    checked = email_otp.check_code(new_email, body.get("code"))
+    if not checked.get("ok"):
+        return checked
+    return account.change_email(uid, new_email)
+
+
+@app.post("/api/account/delete")
+async def api_account_delete(request: Request):
+    """Deletes the account: its login, its credits, its files and its chats."""
+    body = await get_json(request)
+    uid = str(body.get("uid") or "anon")[:80]
+    r = account.delete_account(uid)
+    if not r.get("ok"):
+        return JSONResponse(r, status_code=404)
+    part6.delete_user(uid)
+    part8.delete_user(uid)
+    memory.delete_user(uid)
+    return {"ok": True}
+
+
+@app.post("/api/storage/delete")
+async def api_storage_delete(request: Request):
+    """Deletes one saved file of this user."""
+    body = await get_json(request)
+    uid = str(body.get("uid") or "anon")[:80]
+    if not part8.delete_file(uid, str(body.get("id") or "")):
+        return JSONResponse({"error": "File not found."}, status_code=404)
+    return {"ok": True}
 
 
 @app.get("/api/events")
