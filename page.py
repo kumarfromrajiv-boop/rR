@@ -42,7 +42,11 @@ textarea{min-height:76px;resize:vertical}
 .err{color:var(--bad);min-height:1.4em;margin:0}
 .credbar{margin:0 12px 8px;padding:8px 12px;border-radius:10px;color:#000;font-size:.9rem;font-weight:600;background:#d9a066}
 .credbar.ok{background:#d1fae5}
+.topbar{position:sticky;top:0;z-index:10;display:flex;justify-content:center;gap:12px;padding:10px 12px;background:var(--field);border-bottom:1px solid var(--line)}
+.topbtn{background:transparent;border:0;color:#000;font:600 .95rem system-ui,sans-serif;padding:6px 16px;border-radius:8px;cursor:pointer}
+.topbtn:hover{background:var(--line)}
 .ptitle{margin:0;font-size:1.3rem}
+.orline{margin:0;text-align:center;color:var(--muted);font-size:.9rem}
 .intro{margin:0;color:var(--muted)}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 
@@ -179,6 +183,12 @@ textarea{min-height:76px;resize:vertical}
 </style></head>
 <body>
 
+<!-- The top bar: Sign up and Login (shown on every page except the chat) -->
+<div id="topbar" class="topbar" hidden>
+  <button class="topbtn" type="button" id="tbSignup">साइन अप</button>
+  <button class="topbtn" type="button" id="tbLogin">लॉगिन</button>
+</div>
+
 <!-- Page 1: Welcome. Logo and title at the top, Create account at the bottom -->
 <main id="welcome">
   <div class="wtop">
@@ -220,12 +230,22 @@ textarea{min-height:76px;resize:vertical}
   <div class="row"><button class="btn alt" id="pskip" type="button">Skip</button><button class="btn" id="pnext" type="button">Next</button></div>
 </div></main>
 
-<!-- Account step 3: sign in with Google. No SMS and no phone number. -->
+<!-- Sign up: name, email and password, then Sign up. Below it, Continue with Google. -->
 <main id="otp" hidden><div class="card">
-  <h2 class="ptitle">अपना अकाउंट बनाएँ</h2>
-  <p class="intro">Gmail से लॉगिन करें। उसी Gmail से पहले बना अकाउंट अपने-आप खुल जाएगा।</p>
-  <div class="row"><button class="btn" id="gbtn" type="button">Continue with Google</button></div>
-  <div class="row"><button class="btn alt" id="gemail" type="button">Continue with Email</button></div>
+  <h2 class="ptitle">Sign up with Doerix AI</h2>
+  <div><label for="sname">नाम</label><input id="sname" type="text" autocomplete="name" placeholder="आपका नाम"></div>
+  <div><label for="semail">ईमेल</label><input id="semail" type="email" inputmode="email" autocomplete="email" placeholder="name@gmail.com"></div>
+  <div><label for="spass">पासवर्ड (कम से कम 6 अक्षर)</label><input id="spass" type="password" autocomplete="new-password"></div>
+  <p id="serr" class="err" role="alert"></p>
+  <div class="row"><button class="btn" id="ssubmit" type="button" style="width:100%">Send OTP</button></div>
+  <div id="sotpbox" hidden style="display:grid;gap:10px">
+    <label for="sotp">ईमेल पर आया 6 अंकों का OTP</label>
+    <input id="sotp" type="text" inputmode="numeric" maxlength="6" placeholder="------" autocomplete="one-time-code">
+    <p id="stimer" class="hint" role="status"></p>
+    <div class="row"><button class="btn alt" id="sresend" type="button" disabled style="width:100%">OTP फिर से भेजें</button></div>
+  </div>
+  <p class="orline">या</p>
+  <div class="row"><button class="btn alt" id="gbtn" type="button" style="width:100%;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.5 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6C12.3 13.5 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7-10.1 7-17.5z"/><path fill="#FBBC05" d="M10.4 28.8c-.5-1.5-.8-3-.8-4.8s.3-3.3.8-4.8l-7.8-6C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.7-4.1-13.6-9.8l-7.8 6C6.5 42.6 14.6 48 24 48z"/></svg> Continue with Google</button></div>
   <p id="ostatus" class="hint" role="status"></p>
   <p id="oerr" class="err" role="alert"></p>
   <div class="row"><button class="btn alt" id="oskip" type="button">Skip</button></div>
@@ -434,6 +454,7 @@ function show() {
   bellView();
   if (p === 'otp') { $('#oerr').textContent = ''; setStatus(''); }
   if (p === 'email') { showEStep(1); eErr(''); }
+  $('#topbar').hidden = p === 'chat' || p === 'settings' || p === 'storage';
   if (p === 'chat') loadCredits();
   if (p === 'storage') loadStorage();
   if (p === 'chat' && !fresh && !viewOnly && !es) { if (!curId) restoreCur(); listen(); }
@@ -450,6 +471,9 @@ $('#pnext').addEventListener('click', () => {
   location.hash = 'otp';
 });
 $('#pskip').addEventListener('click', () => { location.hash = 'chat'; });
+// The top bar: Sign up and Login both open the Google / Email page (an existing account logs in there)
+$('#tbSignup').addEventListener('click', () => { location.hash = 'otp'; });
+$('#tbLogin').addEventListener('click', () => { sPending = null; location.hash = 'email'; });
 // ---- Sign in with Google (Firebase Auth). The Gmail decides the account. ----
 const FB_SDK = ['https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js',
                 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js'];
@@ -560,8 +584,8 @@ function emailErrorText(e) {
   };
   return map[c] || ('लॉगिन नहीं हो सका। कोड: ' + c);
 }
-$('#gemail').addEventListener('click', () => { location.hash = 'email'; });
-$('#eback').addEventListener('click', () => { location.hash = 'otp'; });
+
+$('#eback').addEventListener('click', () => { sPending = null; location.hash = 'otp'; });
 
 $('#enext').addEventListener('click', async () => {
   eErr('');
@@ -685,6 +709,106 @@ async function openStoredFile(it) {
     view.appendChild(p);
   }
   view.hidden = false;
+}
+
+// ---- Sign up on the first page: name, email, password -> Send OTP -> the OTP line opens with a 1-minute timer -> account ----
+let sPending = null;   // { name, email, pass } while the code is being checked
+let sTimer = null;
+
+function sFreeze(on) { ['sname', 'semail', 'spass'].forEach(id => { $('#' + id).disabled = on; }); }
+
+// Shows the seconds left to type the OTP (60 at first). At 0 the resend button opens.
+function sCountdown(sec) {
+  clearInterval(sTimer);
+  $('#sresend').disabled = true;
+  let left = sec;
+  const show = () => {
+    if (left <= 0) {
+      clearInterval(sTimer);
+      $('#stimer').textContent = 'समय खत्म। नया OTP भेजें।';
+      $('#sresend').disabled = false;
+      return;
+    }
+    $('#stimer').textContent = 'इतने सेकंड में OTP डालें: ' + left;
+    left -= 1;
+  };
+  show();
+  sTimer = setInterval(show, 1000);
+}
+
+$('#ssubmit').addEventListener('click', async () => {
+  $('#serr').textContent = '';
+  const name = $('#sname').value.trim();
+  const email = $('#semail').value.trim().toLowerCase();
+  const pass = $('#spass').value;
+  if (!name) { $('#serr').textContent = 'नाम लिखिए।'; return; }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $('#serr').textContent = 'सही ईमेल लिखें (जैसे name@gmail.com)।'; return; }
+  if (pass.length < 6) { $('#serr').textContent = 'पासवर्ड कम से कम 6 अक्षर का हो।'; return; }
+  setStatus('OTP भेजा जा रहा है… (सर्वर पहली बार जागने में 30 से 60 सेकंड लग सकते हैं)');
+  try {
+    const j = await (await post('/api/email/exists', { email })).json();
+    if (j.exists) { setStatus(''); $('#serr').textContent = 'इस ईमेल से अकाउंट पहले से है। लॉगिन पेज से लॉगिन करें।'; return; }
+    const s = await (await post('/api/email/send_otp', { email })).json();
+    if (!s.ok) { setStatus(''); $('#serr').textContent = s.error; return; }
+    sPending = { name, email, pass };
+    eAddr = email;
+    sFreeze(true);
+    $('#ssubmit').hidden = true;
+    $('#sotpbox').hidden = false;
+    $('#sotp').value = '';
+    setStatus(email + ' पर OTP भेजा गया है।');
+    sCountdown(60);
+    $('#sotp').focus();
+  } catch (e) { setStatus(''); $('#serr').textContent = 'सर्वर से जवाब नहीं आया। फिर कोशिश करें।'; }
+});
+
+// A new code for the same email
+$('#sresend').addEventListener('click', async () => {
+  if (!sPending) return;
+  $('#serr').textContent = '';
+  $('#sresend').disabled = true;
+  try {
+    const s = await (await post('/api/email/send_otp', { email: sPending.email })).json();
+    if (!s.ok) { $('#serr').textContent = s.error; $('#sresend').disabled = false; return; }
+    $('#sotp').value = '';
+    setStatus(sPending.email + ' पर नया OTP भेजा गया है।');
+    sCountdown(60);
+    $('#sotp').focus();
+  } catch (e) { $('#serr').textContent = 'सर्वर से जवाब नहीं आया। फिर कोशिश करें।'; $('#sresend').disabled = false; }
+});
+
+// The 6 digits: when all 6 are typed, the code is checked; if right, the account is made
+$('#sotp').addEventListener('input', async () => {
+  const code = $('#sotp').value.replace(/\D/g, '').slice(0, 6);
+  $('#sotp').value = code;
+  if (code.length !== 6 || !sPending) return;
+  $('#serr').textContent = '';
+  try {
+    const j = await (await post('/api/email/check_otp', { email: sPending.email, code })).json();
+    if (!j.ok) { $('#serr').textContent = j.error; $('#sotp').value = ''; return; }
+    clearInterval(sTimer);
+    const sp = sPending;
+    sPending = null;
+    await createSignup(sp);
+  } catch (e) { $('#serr').textContent = 'सर्वर से जवाब नहीं आया। फिर कोशिश करें।'; }
+});
+
+// The code is right: make the account with the name and password typed on the first page
+async function createSignup(sp) {
+  setStatus('अकाउंट बन रहा है…');
+  try {
+    const auth = await fbAuth();
+    const cred = await auth.createUserWithEmailAndPassword(sp.email, sp.pass);
+    try { await cred.user.updateProfile({ displayName: sp.name }); } catch (e) {}
+    await finishLogin(cred.user);
+  } catch (e) {
+    setStatus('');
+    $('#serr').textContent = emailErrorText(e);
+    sFreeze(false);
+    $('#ssubmit').hidden = false;
+    $('#sotpbox').hidden = true;
+    clearInterval(sTimer);
+  }
 }
 
 // ---- The + sheet ----
