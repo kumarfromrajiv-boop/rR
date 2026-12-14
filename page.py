@@ -31,7 +31,27 @@ h1{font-size:clamp(2rem,6vw,3.6rem);line-height:1.08;margin:0;letter-spacing:-.0
 .btn.alt{background:transparent;color:var(--blue2);border:1px solid var(--blue)}
 #phone,#otp,#email{max-width:640px;margin:0 auto;padding:24px 16px 48px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;display:grid;gap:16px}
-#settings,#storage{max-width:640px;margin:0 auto;padding:24px 16px 48px}
+#settings,#account,#chgemail,#credits2,#stg,#stglist,#stgview2,#delacc{max-width:640px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:14px}
+.ptop{display:flex;align-items:center;gap:12px}
+.back{background:transparent;border:0;color:var(--blue2);font:600 1.3rem system-ui,sans-serif;cursor:pointer;padding:4px 8px}
+.srow{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;background:transparent;border:0;border-bottom:1px solid var(--line);padding:14px 16px;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.srow:last-child{border-bottom:0}
+.srow.danger{color:var(--bad)}
+.srowl{display:flex;align-items:center;gap:12px}
+.card2{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.val{color:var(--muted);text-align:right;word-break:break-all}
+.av{width:36px;height:36px;border-radius:50%;background:#22a05a;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:600;flex:none}
+.av.big{width:110px;height:110px;font-size:2.2rem}
+.hero{display:grid;justify-items:center;gap:10px;padding:16px 0}
+.avwrap{position:relative;display:inline-block}
+.pen{position:absolute;right:-4px;bottom:6px;width:34px;height:34px;border-radius:50%;background:#fff;border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;color:var(--ink)}
+.pen svg{width:16px;height:16px}
+.rowk{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.rowk:last-child{border-bottom:0}
+.bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden}
+.bar>div{height:100%;width:0;background:var(--blue);border-radius:6px}
+.actbar{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:14px;display:grid;grid-template-columns:1fr 1fr;gap:10px;z-index:50;box-shadow:0 -6px 20px rgba(0,0,0,.15)}
+.btn.bad{background:var(--bad)}
 .stgview img,.stgview video{max-width:100%;border-radius:10px;display:block}
 .stgview pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px;margin:0}
 label{font-weight:600}
@@ -275,26 +295,98 @@ textarea{min-height:76px;resize:vertical}
   <div class="row"><button class="btn alt" id="eback" type="button">वापस</button></div>
 </div></main>
 
-<!-- Settings: the account's menu -->
-<main id="settings" hidden><div class="card">
-  <div class="row"><button class="btn alt" id="settingsback" type="button">← वापस</button></div>
-  <h2 class="ptitle">सेटिंग</h2>
-  <div class="row"><button class="btn" id="stgbtn" type="button">स्टोरेज</button></div>
-</div></main>
-
-<!-- Storage: what the user has saved, by type. Tap one to see it -->
-<main id="storage" hidden><div class="card">
-  <div class="row"><button class="btn alt" id="storageback" type="button">← वापस</button></div>
-  <h2 class="ptitle">स्टोरेज</h2>
-  <p id="stgtotal" class="intro"></p>
-  <div class="row">
-    <button class="btn alt" id="tab-file" type="button">फ़ाइलें</button>
-    <button class="btn alt" id="tab-image" type="button">इमेज</button>
-    <button class="btn alt" id="tab-video" type="button">वीडियो</button>
+<!-- Settings: the main menu (arrow and title, then the choices) -->
+<main id="settings" hidden>
+  <div class="ptop"><button class="back" type="button" data-go="chat" aria-label="वापस">←</button><h1 class="ptitle">सेटिंग</h1></div>
+  <div class="card2">
+    <button class="srow" type="button" data-go="account"><span class="srowl"><span class="av" id="setAv">?</span><span>अकाउंट</span></span><span class="val" id="setName"></span></button>
   </div>
-  <div id="stglist"></div>
-  <div id="stgview" class="stgview" hidden></div>
-</div></main>
+  <div class="card2">
+    <button class="srow" type="button" data-go="credits2"><span>बचे हुए क्रेडिट</span><span class="val" id="setCredits"></span></button>
+    <button class="srow" type="button" data-go="stg"><span>स्टोरेज</span><span class="val" id="setStg"></span></button>
+  </div>
+  <div class="card2">
+    <button class="srow danger" type="button" data-go="delacc"><span>अकाउंट डिलीट</span></button>
+  </div>
+</main>
+
+<!-- Account: the picture (pencil changes the email), the name, and the email -->
+<main id="account" hidden>
+  <div class="ptop"><button class="back" type="button" data-go="settings" aria-label="वापस">←</button></div>
+  <div class="hero">
+    <div class="avwrap"><span class="av big" id="accAv">?</span>
+      <button class="pen" type="button" data-go="chgemail" aria-label="ईमेल बदलें"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+    </div>
+    <b id="accName" style="font-size:1.2rem"></b>
+  </div>
+  <div class="card2"><div class="rowk"><span>ईमेल</span><span class="val" id="accEmail"></span></div></div>
+</main>
+
+<!-- Change the email: the OTP goes to the NEW email -->
+<main id="chgemail" hidden>
+  <div class="ptop"><button class="back" type="button" data-go="account" aria-label="वापस">←</button><h1 class="ptitle">ईमेल बदलें</h1></div>
+  <div class="card">
+    <label for="ceNew">नया ईमेल</label>
+    <input id="ceNew" type="email" inputmode="email" placeholder="new@example.com" autocomplete="email">
+    <p id="ceErr" class="err" role="alert"></p>
+    <div class="row"><button class="btn" id="ceSend" type="button" style="width:100%">OTP भेजें</button></div>
+  </div>
+  <div class="card" id="ceOtpBox" hidden>
+    <label for="ceOtp">नए ईमेल पर आया 6 अंकों का OTP</label>
+    <input id="ceOtp" type="text" inputmode="numeric" maxlength="6" placeholder="------" autocomplete="one-time-code">
+    <p id="ceTimer" class="hint" role="status"></p>
+    <div class="row"><button class="btn alt" id="ceResend" type="button" disabled style="width:100%">OTP फिर से भेजें</button></div>
+    <p id="ceOtpErr" class="err" role="alert"></p>
+  </div>
+</main>
+
+<!-- Credits: the whole number that is left -->
+<main id="credits2" hidden>
+  <div class="ptop"><button class="back" type="button" data-go="settings" aria-label="वापस">←</button><h1 class="ptitle">बचे हुए क्रेडिट</h1></div>
+  <div class="card"><p class="intro">अभी बचे हुए क्रेडिट:</p><p id="crBig" style="font-size:1.8rem;font-weight:700;margin:0"></p><p id="crNote" class="hint"></p></div>
+</main>
+
+<!-- Storage: free 250 MB, how much is used, and the three kinds -->
+<main id="stg" hidden>
+  <div class="ptop"><button class="back" type="button" data-go="settings" aria-label="वापस">←</button><h1 class="ptitle">स्टोरेज</h1></div>
+  <div class="card">
+    <p id="stgUsed" style="font-weight:600;margin:0"></p>
+    <div class="bar"><div id="stgBar"></div></div>
+    <p class="hint" style="margin:0">मुफ़्त में 250 MB तक सेव कर सकते हैं।</p>
+  </div>
+  <div class="card2">
+    <button class="srow" type="button" data-kind="file"><span>फ़ाइलें</span><span class="val" id="sz-file"></span></button>
+    <button class="srow" type="button" data-kind="image"><span>इमेज</span><span class="val" id="sz-image"></span></button>
+    <button class="srow" type="button" data-kind="video"><span>वीडियो</span><span class="val" id="sz-video"></span></button>
+  </div>
+</main>
+
+<!-- The list of one kind: tap to open, hold to share or delete -->
+<main id="stglist" hidden>
+  <div class="ptop"><button class="back" type="button" data-go="stg" aria-label="वापस">←</button><h1 class="ptitle" id="stglTitle"></h1></div>
+  <div id="stglBody" style="display:grid;gap:8px"></div>
+  <p class="hint" style="margin:0">किसी आइटम को देर तक दबाए रखें, तो शेयर और डिलीट दिखेंगे।</p>
+</main>
+
+<!-- One item opened -->
+<main id="stgview2" hidden>
+  <div class="ptop"><button class="back" type="button" data-go="stglist" aria-label="वापस">←</button><h1 class="ptitle" id="svTitle" style="font-size:1rem"></h1></div>
+  <div id="svBody" class="stgview"></div>
+</main>
+
+<!-- Delete the account: Yes or No -->
+<main id="delacc" hidden>
+  <div class="ptop"><button class="back" type="button" data-go="settings" aria-label="वापस">←</button><h1 class="ptitle">अकाउंट डिलीट</h1></div>
+  <div class="card">
+    <p style="color:var(--bad);font-weight:600;margin:0">क्या आप सच में अपना अकाउंट डिलीट करना चाहते हैं?</p>
+    <p class="hint" style="margin:0">इसके बाद आपका अकाउंट, आपकी चैट और आपकी सारी फ़ाइलें मिट जाएँगी। यह वापस नहीं होगा।</p>
+    <p id="delErr" class="err" role="alert"></p>
+    <div class="row"><button class="btn bad" id="delYes" type="button">हाँ, डिलीट करें</button><button class="btn alt" type="button" data-go="settings">नहीं</button></div>
+  </div>
+</main>
+
+<!-- Shown when an item is held: share and delete, side by side -->
+<div id="actBar" class="actbar" hidden><button class="btn alt" id="actShare" type="button">शेयर</button><button class="btn bad" id="actDelete" type="button">डिलीट</button></div>
 
 <!-- The + sheet: Camera, Photos, Files (tap one; the sheet closes) -->
 <div id="sheetbg" class="sheetbg" hidden></div>
@@ -348,7 +440,7 @@ textarea{min-height:76px;resize:vertical}
   <div class="sec">Chats</div>
   <div id="chatlist"></div>
   <button class="btn" type="button" id="newchat">+ New chat</button>
-  <button class="btn alt" type="button" id="settingsbtn" style="margin-top:8px;width:100%">सेटिंग</button>
+  <button class="btn alt" type="button" id="settingsbtn" style="margin-top:8px;width:100%;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> सेटिंग</button>
 </aside>
 
 <!-- Chat: opens after the account step (created or skipped). Empty until the user types -->
@@ -432,7 +524,7 @@ let chosenAI = 'chat';
 let attached = [];
 let mobile = '';
 let country = '91';
-const PAGES = ['phone', 'otp', 'email', 'settings', 'storage', 'chat'];
+const PAGES = ['phone', 'otp', 'email', 'chat', 'settings', 'account', 'chgemail', 'credits2', 'stg', 'stglist', 'stgview2', 'delacc'];
 
 // The task this chat page is showing (its id from the server). Every message, question and reply goes to it.
 let jobId = null;        // the task on screen now (null = none yet)
@@ -454,9 +546,9 @@ function show() {
   bellView();
   if (p === 'otp') { $('#oerr').textContent = ''; setStatus(''); }
   if (p === 'email') { showEStep(1); eErr(''); }
-  $('#topbar').hidden = p === 'chat' || p === 'settings' || p === 'storage';
+  $('#topbar').hidden = p === 'chat' || SETTINGS_PAGES.includes(p);
   if (p === 'chat') loadCredits();
-  if (p === 'storage') loadStorage();
+  onSettingsPage(p);
   if (p === 'chat' && !fresh && !viewOnly && !es) { if (!curId) restoreCur(); listen(); }
 }
 addEventListener('hashchange', show);
@@ -646,70 +738,224 @@ $('#ecreate').addEventListener('click', async () => {
 });
 
 
-// ---- Settings and storage: the files, images and videos this user has saved, with the size of each ----
+// ---- Settings: the account, changing the email (OTP), credits, storage (250 MB), deleting ----
+const SETTINGS_PAGES = ['settings', 'account', 'chgemail', 'credits2', 'stg', 'stglist', 'stgview2', 'delacc'];
 const STG_LABEL = { file: 'फ़ाइलें', image: 'इमेज', video: 'वीडियो' };
+const STG_LIMIT_MB = 250;
 let stgKind = 'file';
-$('#settingsbtn').addEventListener('click', () => { closeDrawer(); location.hash = 'settings'; });
-$('#stgbtn').addEventListener('click', () => { location.hash = 'storage'; });
-$('#settingsback').addEventListener('click', () => { location.hash = 'chat'; });
-$('#storageback').addEventListener('click', () => { location.hash = 'settings'; });
-['file', 'image', 'video'].forEach(k => $('#tab-' + k).addEventListener('click', () => {
-  stgKind = k; $('#stgview').hidden = true; loadStorage();
-}));
+let stgItem = null;
+let holdT = null, heldItem = null;
 
-async function loadStorage() {
+// Every button with data-go opens that page; a row with data-kind opens the list of that kind
+document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { location.hash = b.dataset.go; }));
+document.querySelectorAll('[data-kind]').forEach(b => b.addEventListener('click', () => { stgKind = b.dataset.kind; location.hash = 'stglist'; }));
+$('#settingsbtn').addEventListener('click', () => { closeDrawer(); location.hash = 'settings'; });
+
+function onSettingsPage(p) {
+  if (p !== 'stglist') hideBar();
+  if (p === 'settings') { loadAccount(); loadStgTotal(); }
+  if (p === 'account') loadAccount();
+  if (p === 'chgemail') resetChangeEmail();
+  if (p === 'credits2') loadCredits2();
+  if (p === 'stg') loadStg();
+  if (p === 'stglist') loadStgList();
+  if (p === 'stgview2') loadViewer();
+  if (p === 'delacc') $('#delErr').textContent = '';
+}
+
+async function fetchStorage(kind) {
+  return (await fetch('/api/storage?uid=' + encodeURIComponent(UID) + (kind ? '&kind=' + kind : ''))).json();
+}
+
+// The name, the email and the first letter (for the picture)
+async function loadAccount() {
   try {
-    const j = await (await fetch('/api/storage?uid=' + encodeURIComponent(UID) + '&kind=' + stgKind)).json();
-    $('#stgtotal').textContent = 'कुल स्टोरेज: ' + j.total_mb + ' MB';
-    ['file', 'image', 'video'].forEach(k => {
-      const mb = (j.by_kind[k] || {}).mb || 0;
-      $('#tab-' + k).textContent = STG_LABEL[k] + ' (' + mb + ' MB)';
-    });
-    const list = $('#stglist');
-    list.innerHTML = '';
+    const j = await (await fetch('/api/account?uid=' + encodeURIComponent(UID))).json();
+    const name = j.found ? (j.name || '') : '';
+    const email = j.found ? (j.email || '') : '';
+    const letter = (name || email || '?').charAt(0).toUpperCase();
+    $('#setAv').textContent = letter;
+    $('#accAv').textContent = letter;
+    $('#setName').textContent = name || email;
+    $('#accName').textContent = name;
+    $('#accEmail').textContent = email;
+    if (j.found) $('#setCredits').textContent = String(j.credits);
+  } catch (e) {}
+}
+
+async function loadStgTotal() {
+  try { const j = await fetchStorage(); $('#setStg').textContent = j.total_mb + ' MB'; } catch (e) {}
+}
+
+async function loadCredits2() {
+  try {
+    const j = await (await fetch('/api/credits?uid=' + encodeURIComponent(UID))).json();
+    $('#crBig').textContent = j.account ? String(j.balance) : '0';
+    $('#crNote').textContent = j.account ? 'क्रेडिट हमेशा पूरी संख्या में दिखते हैं।' : 'अकाउंट बनाने पर 25 फ़्री क्रेडिट मिलेंगे।';
+  } catch (e) {}
+}
+
+// The storage page: the used part of the 250 MB, and the three kinds with their size
+async function loadStg() {
+  try {
+    const j = await fetchStorage();
+    $('#stgUsed').textContent = j.total_mb + ' MB of ' + STG_LIMIT_MB + ' MB used';
+    $('#stgBar').style.width = Math.min(100, j.total_mb / STG_LIMIT_MB * 100) + '%';
+    ['file', 'image', 'video'].forEach(k => { $('#sz-' + k).textContent = ((j.by_kind[k] || {}).mb || 0) + ' MB ›'; });
+    $('#setStg').textContent = j.total_mb + ' MB';
+  } catch (e) {}
+}
+
+// The list of one kind
+async function loadStgList() {
+  $('#stglTitle').textContent = STG_LABEL[stgKind];
+  const body = $('#stglBody');
+  body.innerHTML = '';
+  try {
+    const j = await fetchStorage(stgKind);
     if (!j.items.length) {
-      const p = document.createElement('p'); p.className = 'hint';
+      const p = document.createElement('p'); p.className = 'hint'; p.style.margin = '0';
       p.textContent = 'अभी कोई ' + STG_LABEL[stgKind] + ' नहीं है।';
-      list.appendChild(p); return;
+      body.appendChild(p); return;
     }
     j.items.forEach(it => {
       const row = document.createElement('button');
-      row.type = 'button'; row.className = 'chatitem';
-      const t = document.createElement('span'); t.className = 'ctitle'; t.textContent = it.name;
-      const s = document.createElement('span'); s.className = 'cdate'; s.textContent = it.mb + ' MB';
+      row.type = 'button'; row.className = 'srow';
+      const t = document.createElement('span'); t.textContent = it.name;
+      const s = document.createElement('span'); s.className = 'val'; s.textContent = it.mb + ' MB';
       row.appendChild(t); row.appendChild(s);
-      row.addEventListener('click', () => openStoredFile(it));
-      list.appendChild(row);
+      attachHold(row, it);
+      row.addEventListener('click', () => {
+        if (row.dataset.held === '1') { row.dataset.held = ''; return; }   // it was held: no opening
+        stgItem = it; location.hash = 'stgview2';
+      });
+      body.appendChild(row);
     });
-  } catch (e) { $('#stglist').textContent = 'स्टोरेज नहीं खुला।'; }
+  } catch (e) { body.textContent = 'स्टोरेज नहीं खुला।'; }
 }
 
-// One saved file: an image or a video is shown, a text file is read, anything else is only named
-async function openStoredFile(it) {
-  const view = $('#stgview');
+// One item: an image, a video, a text file, or only its name
+async function loadViewer() {
+  const it = stgItem;
+  if (!it) { location.hash = 'stglist'; return; }
+  $('#svTitle').textContent = it.name + ' (' + it.mb + ' MB)';
+  const body = $('#svBody');
+  body.innerHTML = '';
   const src = '/api/storage/file?uid=' + encodeURIComponent(UID) + '&id=' + encodeURIComponent(it.id);
-  view.innerHTML = '';
-  const back = document.createElement('button');
-  back.type = 'button'; back.className = 'btn alt'; back.textContent = '← सूची पर वापस';
-  back.addEventListener('click', () => { view.hidden = true; });
-  view.appendChild(back);
-  const title = document.createElement('p'); title.className = 'hint'; title.textContent = it.name + ' (' + it.mb + ' MB)';
-  view.appendChild(title);
   if (it.kind === 'image') {
-    const img = document.createElement('img'); img.src = src; img.alt = it.name; view.appendChild(img);
+    const img = document.createElement('img'); img.src = src; img.alt = it.name; body.appendChild(img);
   } else if (it.kind === 'video') {
-    const v = document.createElement('video'); v.src = src; v.controls = true; view.appendChild(v);
+    const v = document.createElement('video'); v.src = src; v.controls = true; body.appendChild(v);
   } else if (/^text\/|json/.test(it.mime)) {
     const pre = document.createElement('pre');
     try { pre.textContent = await (await fetch(src)).text(); } catch (e) { pre.textContent = 'फ़ाइल नहीं खुली।'; }
-    view.appendChild(pre);
+    body.appendChild(pre);
   } else {
     const p = document.createElement('p'); p.className = 'intro';
     p.textContent = 'यह फ़ाइल यहाँ नहीं दिखाई जा सकती।';
-    view.appendChild(p);
+    body.appendChild(p);
   }
-  view.hidden = false;
 }
+
+// Hold an item for 0.6 seconds: the share and delete bar opens
+function attachHold(el, it) {
+  const start = () => {
+    el.dataset.held = '';
+    clearTimeout(holdT);
+    holdT = setTimeout(() => { el.dataset.held = '1'; heldItem = it; $('#actBar').hidden = false; }, 600);
+  };
+  const stop = () => clearTimeout(holdT);
+  el.addEventListener('pointerdown', start);
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => el.addEventListener(ev, stop));
+}
+function hideBar() { $('#actBar').hidden = true; heldItem = null; }
+document.addEventListener('pointerdown', e => {
+  if (!$('#actBar').hidden && !e.target.closest('#actBar')) hideBar();
+});
+$('#actShare').addEventListener('click', async () => {
+  const it = heldItem; hideBar();
+  if (!it) return;
+  const url = location.origin + '/api/storage/file?uid=' + encodeURIComponent(UID) + '&id=' + encodeURIComponent(it.id);
+  if (navigator.share) { try { await navigator.share({ title: it.name, url }); } catch (e) {} }
+  else { prompt('यह लिंक शेयर करें:', url); }
+});
+$('#actDelete').addEventListener('click', async () => {
+  const it = heldItem; hideBar();
+  if (!it) return;
+  await post('/api/storage/delete', { id: it.id });
+  loadStgList();
+});
+
+// ---- Change the email: the OTP goes to the NEW email, then the email changes ----
+let ceTimer = null;
+let ceEmail = '';
+function resetChangeEmail() {
+  clearInterval(ceTimer);
+  $('#ceNew').value = ''; $('#ceErr').textContent = '';
+  $('#ceOtpBox').hidden = true; $('#ceOtp').value = ''; $('#ceOtpErr').textContent = '';
+  $('#ceResend').disabled = true; $('#ceTimer').textContent = '';
+}
+function ceCountdown(sec) {
+  clearInterval(ceTimer);
+  $('#ceResend').disabled = true;
+  let left = sec;
+  const tick = () => {
+    if (left <= 0) {
+      clearInterval(ceTimer);
+      $('#ceTimer').textContent = 'समय खत्म। नया OTP भेजें।';
+      $('#ceResend').disabled = false;
+      return;
+    }
+    $('#ceTimer').textContent = 'इतने सेकंड में OTP डालें: ' + left;
+    left -= 1;
+  };
+  tick();
+  ceTimer = setInterval(tick, 1000);
+}
+async function ceSendCode() {
+  $('#ceErr').textContent = '';
+  const j = await (await post('/api/account/email/send', { email: ceEmail })).json();
+  if (!j.ok) { $('#ceErr').textContent = j.error || 'OTP नहीं भेजा जा सका।'; return false; }
+  return true;
+}
+$('#ceSend').addEventListener('click', async () => {
+  $('#ceErr').textContent = '';
+  const v = $('#ceNew').value.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { $('#ceErr').textContent = 'सही ईमेल लिखें (जैसे name@gmail.com)।'; return; }
+  ceEmail = v;
+  if (!(await ceSendCode())) return;
+  $('#ceOtpBox').hidden = false; $('#ceOtp').value = ''; $('#ceOtpErr').textContent = '';
+  ceCountdown(60);
+  $('#ceOtp').focus();
+});
+$('#ceResend').addEventListener('click', async () => {
+  $('#ceResend').disabled = true;
+  if (!(await ceSendCode())) { $('#ceResend').disabled = false; return; }
+  $('#ceOtp').value = ''; $('#ceOtpErr').textContent = '';
+  ceCountdown(60);
+});
+$('#ceOtp').addEventListener('input', async () => {
+  const code = $('#ceOtp').value.replace(/\D/g, '').slice(0, 6);
+  $('#ceOtp').value = code;
+  if (code.length !== 6) return;
+  $('#ceOtpErr').textContent = '';
+  const j = await (await post('/api/account/email/confirm', { email: ceEmail, code })).json();
+  if (!j.ok) { $('#ceOtpErr').textContent = j.error || 'OTP गलत है।'; $('#ceOtp').value = ''; return; }
+  clearInterval(ceTimer);
+  location.hash = 'account';
+});
+
+// ---- Delete the account: its login, credits, files and chats are removed ----
+$('#delYes').addEventListener('click', async () => {
+  $('#delErr').textContent = '';
+  const r = await post('/api/account/delete', {});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.ok) { $('#delErr').textContent = j.error || 'डिलीट नहीं हो सका।'; return; }
+  try { ['aib_chats', 'aib_cur', 'aib_notes'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  UID = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2));
+  try { localStorage.setItem('aib_uid', UID); } catch (e) {}
+  location.hash = '';
+});
 
 // ---- Sign up on the first page: name, email, password -> Send OTP -> the OTP line opens with a 1-minute timer -> account ----
 let sPending = null;   // { name, email, pass } while the code is being checked
@@ -1542,7 +1788,7 @@ else {
   rec.onend = () => { listening = false; $('#mic').classList.remove('on'); };
   rec.onerror = () => { listening = false; $('#mic').classList.remove('on'); };
   $('#mic').addEventListener('click', () => {
-    if (listening) { rec.stop(); return; }
+    if (m.p) { rec.stop(); return; }
     listening = true; $('#mic').classList.add('on');
     rec.start();
   });
@@ -1559,7 +1805,7 @@ async function loadCountries() {
       if (c.code === '91') o.selected = true;
       sel.appendChild(o);
     });
-  } catch (e) {}
+  } catch (e) {}m.pm.pcin.
 }
 loadCountries();
 show();
