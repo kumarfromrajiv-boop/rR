@@ -45,6 +45,16 @@ def url_ok(url: str) -> bool:
         return True
 
 
+def _blocked(uid: str):
+    """Without an account nothing can be sent; with an account but no credits, nothing either.
+    Returns the error to send back, or None if the user may send."""
+    if not part6.is_account(uid):
+        return JSONResponse({"error": "पहले अकाउंट बनाइए, तभी आप कुछ भेज सकते हैं।"}, status_code=402)
+    if not part6.has_credit(uid):
+        return JSONResponse({"error": "आपके क्रेडिट खत्म हो गए हैं। नया काम करने के लिए क्रेडिट खरीदिए।"}, status_code=402)
+    return None
+
+
 async def get_json(request: Request) -> dict:
     try:
         body = await request.json()
@@ -155,9 +165,12 @@ async def api_stop(request: Request):
 @app.post("/api/upload")
 async def api_upload(request: Request):
     body = await get_json(request)
+    uid = str(body.get("uid") or "anon")[:80]
+    blocked = _blocked(uid)
+    if blocked is not None:
+        return blocked
     try:
-        f = part8.add(body.get("name"), body.get("mime"), body.get("data"),
-                      uid=str(body.get("uid") or "anon")[:80])
+        f = part8.add(body.get("name"), body.get("mime"), body.get("data"), uid=uid)
     except ValueError as e:
         return JSONResponse({"error": str(e)}, status_code=400)
     return {"ok": True, **f}
@@ -177,6 +190,9 @@ async def api_message(request: Request):
 @app.post("/api/reply")
 async def api_reply(request: Request):
     body = await get_json(request)
+    blocked = _blocked(str(body.get("uid") or "anon")[:80])
+    if blocked is not None:
+        return blocked
     hub.reply(str(body.get("text", "")), body.get("files") or [], body.get("job"))
     return {"ok": True}
 
