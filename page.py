@@ -1498,7 +1498,8 @@ $('#form').addEventListener('submit', async e => {
     const ids = attached.map(a => a.id);
     attached = []; showAttached();
     $('#text').value = '';
-    await post('/api/reply', { text: t, files: ids, job: jobId });
+    const rr = await post('/api/reply', { text: t, files: ids, job: jobId });
+    if (!rr.ok) { const jj = await rr.json().catch(() => ({})); addLocal('ai', jj.error || 'संदेश नहीं भेजा जा सका।'); }
     return;
   }
   if (!t) { addLocal('ai', 'पहले बताइए क्या करवाना है।'); return; }
