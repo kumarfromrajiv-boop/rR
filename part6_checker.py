@@ -205,3 +205,11 @@ def reply_as_steps(text: str, step_by_step: bool) -> dict:
     steps = [re.sub(r"^\s*(?:\d+[.)]|[-*•])\s*", "", ln).strip() for ln in text.splitlines()]
     steps = [s for s in steps if s][:50]
     return {"as_steps": bool(steps), "steps": steps, "text": text}
+
+
+def delete_user(uid) -> None:
+    """Removes this account's credit record (used when the account is deleted)."""
+    with _lock:
+        data = _load()
+        data.pop(str(uid), None)
+        _save(data)
