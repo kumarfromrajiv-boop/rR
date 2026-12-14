@@ -421,4 +421,9 @@ async def run(job: dict, hub) -> None:
         elif n >= 40:
             hub.say(T["limit"])
     finally:
+        try:
+            import part6_checker as part6
+            part6.settle(job)          # the whole cost (browser data + AI) is taken once, now
+        except Exception as e:
+            print(f"[part2] settle failed: {e}", flush=True)
         await part3.close(job)
