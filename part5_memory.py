@@ -123,3 +123,12 @@ def as_text(found: dict) -> str:
     for m in found.get("chat", []):
         out.append(f"Earlier chat ({m['role']}): {m['text']}")
     return "\n".join(out)[:3000] or "none"
+
+
+def delete_user(uid) -> None:
+    """Removes all chat lines and problems of this user (used when the account is deleted)."""
+    with _lock:
+        c = _db()
+        c.execute("DELETE FROM messages WHERE uid=?", (uid,))
+        c.execute("DELETE FROM problems WHERE uid=?", (uid,))
+        c.commit()
