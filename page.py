@@ -1788,7 +1788,7 @@ else {
   rec.onend = () => { listening = false; $('#mic').classList.remove('on'); };
   rec.onerror = () => { listening = false; $('#mic').classList.remove('on'); };
   $('#mic').addEventListener('click', () => {
-    if (m.p) { rec.stop(); return; }
+    if (listening) { rec.stop(); return; }
     listening = true; $('#mic').classList.add('on');
     rec.start();
   });
@@ -1805,7 +1805,7 @@ async function loadCountries() {
       if (c.code === '91') o.selected = true;
       sel.appendChild(o);
     });
-  } catch (e) {}m.pm.pcin.
+  } catch (e) {}
 }
 loadCountries();
 show();
