@@ -3,7 +3,7 @@ HTML = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Doerix AI</title>
 <style>
-:root{--bg:#ffffff;--panel:#ffffff;--field:#f1f5f9;--ink:#0f172a;--muted:#64748b;--line:#dbe3f0;--blue:#2563eb;--blue2:#1d4ed8;--userbg:#dbeafe;--usertext:#1e3a8a;--bad:#dc2626;--warn:#d97706;--good:#059669}
+:root{--bg:#04060b;--panel:#0a1220;--field:#060b15;--ink:#e8f0ff;--muted:#7f93b5;--line:#1c2d4d;--blue:#2563eb;--blue2:#6aa5ff;--userbg:#1a2b4a;--usertext:#e8f0ff;--bad:#ff6b6b;--warn:#ffb454;--good:#34d399}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -44,7 +44,7 @@ h1{font-size:clamp(2rem,6vw,3.6rem);line-height:1.08;margin:0;letter-spacing:-.0
 .av.big{width:110px;height:110px;font-size:2.2rem}
 .hero{display:grid;justify-items:center;gap:10px;padding:16px 0}
 .avwrap{position:relative;display:inline-block}
-.pen{position:absolute;right:-4px;bottom:6px;width:34px;height:34px;border-radius:50%;background:#fff;border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;color:var(--ink)}
+.pen{position:absolute;right:-4px;bottom:6px;width:34px;height:34px;border-radius:50%;background:var(--panel);border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;color:var(--ink)}
 .pen svg{width:16px;height:16px}
 .rowk{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
 .rowk:last-child{border-bottom:0}
@@ -62,9 +62,6 @@ textarea{min-height:76px;resize:vertical}
 .err{color:var(--bad);min-height:1.4em;margin:0}
 .credbar{margin:0 12px 8px;padding:8px 12px;border-radius:10px;color:#000;font-size:.9rem;font-weight:600;background:#d9a066}
 .credbar.ok{background:#d1fae5}
-.topbar{position:sticky;top:0;z-index:10;display:flex;justify-content:center;gap:12px;padding:10px 12px;background:var(--field);border-bottom:1px solid var(--line)}
-.topbtn{background:transparent;border:0;color:#000;font:600 .95rem system-ui,sans-serif;padding:6px 16px;border-radius:8px;cursor:pointer}
-.topbtn:hover{background:var(--line)}
 .ptitle{margin:0;font-size:1.3rem}
 .orline{margin:0;text-align:center;color:var(--muted);font-size:.9rem}
 .intro{margin:0;color:var(--muted)}
@@ -203,22 +200,16 @@ textarea{min-height:76px;resize:vertical}
 </style></head>
 <body>
 
-<!-- The top bar: Sign up and Login (shown on every page except the chat) -->
-<div id="topbar" class="topbar" hidden>
-  <button class="topbtn" type="button" id="tbSignup">साइन अप</button>
-  <button class="topbtn" type="button" id="tbLogin">लॉगिन</button>
-</div>
-
 <!-- Page 1: Welcome. Logo and title at the top, Create account at the bottom -->
 <main id="welcome">
   <div class="wtop">
     <p class="topword">साइन अप</p>
     <div class="logo" aria-label="Doerix AI logo">
       <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="60" cy="60" r="56" fill="#ffffff" stroke="#2563eb" stroke-width="4"/>
+        <circle cx="60" cy="60" r="56" fill="#0a1220" stroke="#2563eb" stroke-width="4"/>
         <circle cx="60" cy="60" r="36" fill="none" stroke="#6aa5ff" stroke-width="3"/>
         <circle cx="60" cy="24" r="6" fill="#6aa5ff"/>
-        <text x="60" y="72" text-anchor="middle" font-size="30" font-weight="700" fill="#0f172a" font-family="system-ui,sans-serif">AI</text>
+        <text x="60" y="72" text-anchor="middle" font-size="30" font-weight="700" fill="#e8f0ff" font-family="system-ui,sans-serif">AI</text>
       </svg>
     </div>
   </div>
@@ -546,7 +537,6 @@ function show() {
   bellView();
   if (p === 'otp') { $('#oerr').textContent = ''; setStatus(''); }
   if (p === 'email') { showEStep(1); eErr(''); }
-  $('#topbar').hidden = p === 'chat' || SETTINGS_PAGES.includes(p);
   if (p === 'chat') loadCredits();
   onSettingsPage(p);
   if (p === 'chat' && !fresh && !viewOnly && !es) { if (!curId) restoreCur(); listen(); }
@@ -564,8 +554,6 @@ $('#pnext').addEventListener('click', () => {
 });
 $('#pskip').addEventListener('click', () => { location.hash = 'chat'; });
 // The top bar: Sign up and Login both open the Google / Email page (an existing account logs in there)
-$('#tbSignup').addEventListener('click', () => { location.hash = 'otp'; });
-$('#tbLogin').addEventListener('click', () => { sPending = null; location.hash = 'email'; });
 // ---- Sign in with Google (Firebase Auth). The Gmail decides the account. ----
 const FB_SDK = ['https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js',
                 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js'];
