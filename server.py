@@ -81,7 +81,9 @@ async def api_task(request: Request):
     task = (body.get("task") or "").strip()
     browser = body.get("browser")
     uid = str(body.get("uid") or "anon")[:80]
-    ai = "chat" if str(body.get("ai") or hub.default_ai) == "chat" else "claude"
+    ai = str(body.get("ai") or hub.default_ai)
+    if not part2.model_ok(ai):
+        return JSONResponse({"error": "यह मॉडल अभी जुड़ा नहीं है। कोई और मॉडल चुनिए।"}, status_code=400)
     if not task or browser != "playwright":
         return JSONResponse({"error": "Task and browser are required."}, status_code=400)
     if url and not url_ok(url):
@@ -128,7 +130,9 @@ async def api_jobs(request: Request):
 @app.post("/api/model")
 async def api_model(request: Request):
     body = await get_json(request)
-    ai = "chat" if str(body.get("ai") or "") == "chat" else "claude"
+    ai = str(body.get("ai") or "")
+    if not part2.model_ok(ai):
+        return JSONResponse({"error": "यह मॉडल अभी जुड़ा नहीं है। कोई और मॉडल चुनिए।"}, status_code=400)
     hub.set_ai(ai)
     return {"ok": True, "ai": ai}
 
@@ -136,8 +140,10 @@ async def api_model(request: Request):
 @app.post("/api/job_model")
 async def api_job_model(request: Request):
     body = await get_json(request)
-    ai = "chat" if str(body.get("ai") or "") == "chat" else "claude"
-    if not hub.set_job_ai(body.get("job"), ai):
+    ai = str(body.get("ai") or "")
+    if not part2.model_ok(ai):
+        return JSONResponse({"error": "यह मॉडल अभी जुड़ा नहीं है। कोई और मॉडल चुनिए।"}, status_code=400)
+    if not hub.set_job_ai(body.get("job"), ai, part2.model_name(ai)):
         return JSONResponse({"error": "No such running task."}, status_code=404)
     return {"ok": True, "ai": ai}
 
