@@ -18,8 +18,53 @@ import part9_progress as part9
 BASE = os.getenv("AI_BASE_URL") or "https://api.aicredits.in/v1"
 MODEL = os.getenv("AI_MODEL") or "claude-haiku-5.5"                  # work AI (Claude Haiku 5.5)
 MODEL_CHAT = os.getenv("AI_MODEL_CHAT") or "openai/gpt-5.6-sol"      # chat AI and server AI (GPT 5.6 Sol)
-AI_MODELS = {"claude": MODEL, "chat": MODEL_CHAT}
-AI_KEY_NAMES = {"claude": "SERVER_API_KEY_CLAUDE", "chat": "AI_API_KEY_CHAT"}   # work AI key, chat AI key
+# Every model the page can show: key -> (company, name shown, API model code, key name in Render).
+# A model with no API code yet (None) is shown on the page but cannot be used: the server says so.
+# It never switches to another model. When a code and a key are known, fill in the two None values.
+MODELS = {
+    "chat": ("ChatGPT", "GPT 5.6 Sol", MODEL_CHAT, "AI_API_KEY_CHAT"),
+    "gpt-6-3-astra": ("ChatGPT", "GPT-6.3 Astra", None, None),
+    "gpt-6-2-sol": ("ChatGPT", "GPT-6.2 Sol", None, None),
+    "gpt-6-1-terra": ("ChatGPT", "GPT-6.1 Terra", None, None),
+    "gpt-6-luna": ("ChatGPT", "GPT-6 Luna", None, None),
+    "gpt-6-2-astra": ("ChatGPT", "GPT-6.2 Astra", None, None),
+    "claude": ("Claude", "Haiku 5.5", MODEL, "SERVER_API_KEY_CLAUDE"),
+    "claude-opus-5-5": ("Claude", "Claude Opus 5.5", "claude-opus-5-5", "SERVER_API_KEY_CLAUDE"),
+    "claude-sonnet-5-5": ("Claude", "Claude Sonnet 5.5", "claude-sonnet-5-5", "SERVER_API_KEY_CLAUDE"),
+    "claude-fable-5-2": ("Claude", "Claude Fable 5.2", "claude-fable-5-2", "SERVER_API_KEY_CLAUDE"),
+    "claude-mythos-5-2": ("Claude", "Claude Mythos 5.2", None, None),
+    "deepseek-v4-flash": ("DeepSeek", "DeepSeek V4.1 Flash", None, None),
+    "deepseek-v4-flash-1214": ("DeepSeek", "DeepSeek V4.1 Flash 1214", None, None),
+    "deepseek-v4-pro": ("DeepSeek", "DeepSeek V4 Pro", None, None),
+    "gemini-4-argon": ("Gemini (Google)", "Gemini 4 Argon", None, None),
+    "gemini-4-carbon": ("Gemini (Google)", "Gemini 4 Carbon", None, None),
+    "gemini-4-hydrogen": ("Gemini (Google)", "Gemini 4 Hydrogen", None, None),
+    "gemini-4-neon": ("Gemini (Google)", "Gemini 4 Neon", None, None),
+    "gemini-3.8-flash": ("Gemini (Google)", "Gemini 3.8 Flash", None, None),
+    "gemini-3.1-pro": ("Gemini (Google)", "Gemini 3.1 Pro", None, None),
+    "perplexity-sonar": ("Perplexity AI", "Perplexity Sonar", None, None),
+    "perplexity-sonar-pro": ("Perplexity AI", "Perplexity Sonar Pro", None, None),
+    "perplexity-sonar-reasoning-pro": ("Perplexity AI", "Perplexity Sonar Reasoning Pro", None, None),
+    "perplexity-sonar-deep-research": ("Perplexity AI", "Perplexity Sonar Deep Research", None, None),
+    "llama-3-2-1b-instruct": ("Llama (Meta)", "Llama 3.2 1B Instruct", None, None),
+    "llama-3-1-8b-instruct": ("Llama (Meta)", "Llama 3.1 8B Instruct", None, None),
+    "grok-4-7": ("Grok (xAI)", "Grok 4.7", None, None),
+    "grok-4-6": ("Grok (xAI)", "Grok 4.6", None, None),
+    "grok-4-5": ("Grok (xAI)", "Grok 4.5", None, None),
+    "grok-4-1-fast": ("Grok (xAI)", "Grok 4.1 Fast", None, None),
+}
+
+
+def model_ok(key) -> bool:
+    """True only for a model that is in the table AND has its API code (so it can really run)."""
+    m = MODELS.get(str(key or ""))
+    return bool(m and m[2])
+
+
+def model_name(key) -> str:
+    m = MODELS.get(str(key or ""))
+    return m[1] if m else "Haiku 5.5"
+
 SERVER_KEY_NAME = "SERVER_API_KEY_CHATGPT"                                       # server AI key (helps with problems)
 
 SYSTEM = """You operate a real web browser on a server to finish the user's task.
@@ -108,11 +153,11 @@ ACTION_KEY = {"goto": "open", "click": "click", "type": "type", "press": "press"
 
 def chosen_ai(job: dict) -> str:
     ai = job.get("ai")
-    return ai if ai in AI_MODELS else "claude"
+    return ai if model_ok(ai) else "claude"
 
 
 def chosen_model(job: dict) -> str:
-    return AI_MODELS[chosen_ai(job)]
+    return MODELS[chosen_ai(job)][2]
 
 
 def _key(name: str) -> str:
@@ -123,7 +168,7 @@ def _key(name: str) -> str:
 
 
 def key_for_chosen(job: dict) -> str:
-    return _key(AI_KEY_NAMES[chosen_ai(job)])
+    return _key(MODELS[chosen_ai(job)][3])
 
 
 async def _post(model: str, key: str, messages: list[dict], max_tokens: int = 1000):
