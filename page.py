@@ -103,6 +103,7 @@ textarea{min-height:76px;resize:vertical}
 .mitem{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;border:0;background:var(--field);color:var(--ink);padding:14px 18px;text-align:left;font:inherit;cursor:pointer}
 .mitem b{display:block;font-weight:500;font-size:1.1rem}
 .mitem small{display:block;color:var(--muted);font-size:.9rem}
+.mgroup{color:var(--muted);font-size:.85rem;padding:12px 4px 4px}
 .mitem .tick{color:var(--blue2);font-size:1.5rem;visibility:hidden}
 .mitem[aria-checked=true] .tick{visibility:visible}
 .round{width:40px;height:40px;border-radius:50%;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:1.3rem;line-height:1;border:1px solid var(--line);background:var(--field);color:var(--ink);cursor:pointer;flex:none}
@@ -197,7 +198,7 @@ textarea{min-height:76px;resize:vertical}
 .wcard li.done::before{background:var(--blue2)}
 .wcard li.cur{color:var(--ink)}
 .wcard li.cur::before{background:var(--warn)}
-</style></head>
+#modelsheet{z-index:60}#modelbg{z-index:59}</style></head>
 <body>
 
 <!-- Page 1: Welcome. Logo and title at the top, Create account at the bottom -->
@@ -221,10 +222,66 @@ textarea{min-height:76px;resize:vertical}
       <li>आप अपना काम बताइए, हमारा सर्वर और AI दोनों मिलकर आपका वह काम पूरा करेंगे।</li>
       <li>अगर कोई एरर आएगा या दिक्कत आएगी, तो आपको बता दिया जाएगा।</li>
       <li>जो भी काम पूरा हो रहा है, और जो भी फ़ैसला लिया गया है, वह भी आपको बता दिया जाएगा।</li>
-      <li>इस वेबसाइट पर कुल दो AI मॉडल हैं:
+      <li>इस वेबसाइट पर ये AI कंपनियाँ और उनके मॉडल हैं:
         <ul>
-          <li>Claude: Haiku 5.5</li>
-          <li>ChatGPT: GPT 5.6 Sol</li>
+          <li>ChatGPT
+            <ul>
+              <li>GPT 5.6 Sol</li>
+              <li>GPT-6.3 Astra</li>
+              <li>GPT-6.2 Sol</li>
+              <li>GPT-6.1 Terra</li>
+              <li>GPT-6 Luna</li>
+              <li>GPT-6.2 Astra</li>
+            </ul>
+          </li>
+          <li>Claude
+            <ul>
+              <li>Haiku 5.5</li>
+              <li>Claude Opus 5.5</li>
+              <li>Claude Sonnet 5.5</li>
+              <li>Claude Fable 5.2</li>
+              <li>Claude Mythos 5.2</li>
+            </ul>
+          </li>
+          <li>DeepSeek
+            <ul>
+              <li>DeepSeek V4.1 Flash</li>
+              <li>DeepSeek V4.1 Flash 1214</li>
+              <li>DeepSeek V4 Pro</li>
+            </ul>
+          </li>
+          <li>Gemini (Google)
+            <ul>
+              <li>Gemini 4 Argon</li>
+              <li>Gemini 4 Carbon</li>
+              <li>Gemini 4 Hydrogen</li>
+              <li>Gemini 4 Neon</li>
+              <li>Gemini 3.8 Flash</li>
+              <li>Gemini 3.1 Pro</li>
+            </ul>
+          </li>
+          <li>Perplexity AI
+            <ul>
+              <li>Perplexity Sonar</li>
+              <li>Perplexity Sonar Pro</li>
+              <li>Perplexity Sonar Reasoning Pro</li>
+              <li>Perplexity Sonar Deep Research</li>
+            </ul>
+          </li>
+          <li>Llama (Meta)
+            <ul>
+              <li>Llama 3.2 1B Instruct</li>
+              <li>Llama 3.1 8B Instruct</li>
+            </ul>
+          </li>
+          <li>Grok (xAI)
+            <ul>
+              <li>Grok 4.7</li>
+              <li>Grok 4.6</li>
+              <li>Grok 4.5</li>
+              <li>Grok 4.1 Fast</li>
+            </ul>
+          </li>
         </ul>
       </li>
     </ul>
@@ -334,7 +391,9 @@ textarea{min-height:76px;resize:vertical}
 <!-- Credits: the whole number that is left -->
 <main id="credits2" hidden>
   <div class="ptop"><button class="back" type="button" data-go="settings" aria-label="वापस">←</button><h1 class="ptitle">बचे हुए क्रेडिट</h1></div>
-  <div class="card"><p class="intro">अभी बचे हुए क्रेडिट:</p><p id="crBig" style="font-size:1.8rem;font-weight:700;margin:0"></p><p id="crNote" class="hint"></p></div>
+  <div class="card"><p class="intro">अभी बचे हुए क्रेडिट:</p>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><p id="crBig" style="font-size:1.8rem;font-weight:700;margin:0"></p><button class="btn" id="addCreditBtn" type="button">ऐड क्रेडिट</button></div>
+    <p id="crNote" class="hint"></p></div>
 </main>
 
 <!-- Storage: free 250 MB, how much is used, and the three kinds -->
@@ -365,6 +424,148 @@ textarea{min-height:76px;resize:vertical}
   <div id="svBody" class="stgview"></div>
 </main>
 
+<!-- Add credits: choose how to pay (card, bank account or UPI) -->
+<main id="addcredit" hidden style="max-width:none;padding:0;display:flex;flex-direction:column;min-height:100vh"><div class="ptop" style="padding:12px 16px"><button class="back" type="button" id="addBack" aria-label="वापस">←</button><h1 class="ptitle">क्रेडिट जोड़ें</h1></div><iframe id="payFrame" title="Buy Credits" style="flex:1;width:100%;border:0;min-height:90vh" srcdoc="&lt;!DOCTYPE html&gt;
+&lt;html lang=&quot;en&quot;&gt;
+&lt;head&gt;
+&lt;meta charset=&quot;UTF-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+&lt;title&gt;Doerix AI - Buy Credits&lt;/title&gt;
+&lt;style&gt;
+*{box-sizing:border-box}
+body{margin:0;background:#05070c;color:white;font-family:Arial;padding:22px 15px}
+main{max-width:440px;margin:auto}
+.brand{color:#69a6ff;font-weight:bold;margin-bottom:30px}
+h1{font-size:30px}
+.muted,.hint{color:#a9b8ce}
+.panel{background:#0d1725;border:1px solid #263650;border-radius:20px;padding:20px;margin:20px 0}
+label{display:block;color:#c0cde0;margin:15px 0 10px}
+input{width:100%;padding:17px;background:#090e19;border:1px solid #34445d;border-radius:13px;color:white;font-size:18px}
+.rate{color:#a9c4ee;margin:15px 0}
+.error{color:#ff626c;font-size:13px;margin-top:9px;min-height:18px}
+.total{border-top:1px solid #263650;margin-top:25px;padding-top:20px;display:flex;justify-content:space-between;font-size:20px}
+.total strong{font-size:27px}
+.methods{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:15px}
+.method{background:#090e19;color:white;border:1px solid #34445d;border-radius:14px;padding:17px 8px;min-height:135px;cursor:pointer}
+.method.active{border:2px solid #287bff;background:#132b50}
+.method b,.method small{display:block;margin-top:10px}
+.method small{color:#a9b8ce}
+.upi-logo{width:105px;height:42px;background:white;border-radius:5px}
+.card-logo{width:62px;height:46px}
+.hidden{display:none}
+.pay{width:100%;padding:17px;margin-top:20px;border:0;border-radius:12px;background:#2169e8;color:white;font-size:17px;font-weight:bold}
+.pay:disabled{opacity:.4}
+.status{display:none;background:#142440;padding:14px;border-radius:10px;margin-top:15px;color:#d8e7ff;font-size:13px}
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;main&gt;
+&lt;div class=&quot;brand&quot;&gt;◆ DOERIX AI&lt;/div&gt;
+&lt;h1&gt;Buy Credits&lt;/h1&gt;
+&lt;p class=&quot;muted&quot;&gt;Choose your credits and payment method.&lt;/p&gt;
+
+&lt;section class=&quot;panel&quot;&gt;
+&lt;label&gt;Credits&lt;/label&gt;
+&lt;div class=&quot;rate&quot;&gt;1 Credit = ₹0.25 · Minimum 100 Credits&lt;/div&gt;
+&lt;input id=&quot;credits&quot; type=&quot;number&quot; min=&quot;100&quot; step=&quot;1&quot; inputmode=&quot;numeric&quot; placeholder=&quot;Enter credits&quot;&gt;
+&lt;div class=&quot;error&quot; id=&quot;error&quot;&gt;&lt;/div&gt;
+&lt;div class=&quot;total&quot;&gt;&lt;span&gt;Total&lt;/span&gt;&lt;strong id=&quot;total&quot;&gt;₹0.00&lt;/strong&gt;&lt;/div&gt;
+&lt;/section&gt;
+
+&lt;section class=&quot;panel&quot;&gt;
+&lt;label&gt;Select Payment Method&lt;/label&gt;
+&lt;div class=&quot;methods&quot;&gt;
+&lt;button class=&quot;method active&quot; data-method=&quot;upi&quot;&gt;
+&lt;svg class=&quot;upi-logo&quot; viewBox=&quot;0 0 220 86&quot;&gt;
+&lt;rect width=&quot;220&quot; height=&quot;86&quot; fill=&quot;#f4f4f4&quot;/&gt;
+&lt;text x=&quot;10&quot; y=&quot;55&quot; font-size=&quot;58&quot; font-weight=&quot;bold&quot; font-style=&quot;italic&quot; fill=&quot;#555&quot;&gt;UPI&lt;/text&gt;
+&lt;path d=&quot;M164 13L194 43L164 73L174 43Z&quot; fill=&quot;#f28c18&quot;/&gt;
+&lt;path d=&quot;M177 13L207 43L177 73L187 43Z&quot; fill=&quot;#159447&quot;/&gt;
+&lt;text x=&quot;110&quot; y=&quot;78&quot; text-anchor=&quot;middle&quot; font-size=&quot;9&quot; fill=&quot;#333&quot;&gt;UNIFIED PAYMENTS INTERFACE&lt;/text&gt;
+&lt;/svg&gt;
+&lt;b&gt;UPI&lt;/b&gt;&lt;small&gt;UPI Payment&lt;/small&gt;
+&lt;/button&gt;
+
+&lt;button class=&quot;method&quot; data-method=&quot;card&quot;&gt;
+&lt;svg class=&quot;card-logo&quot; viewBox=&quot;0 0 64 48&quot;&gt;
+&lt;rect x=&quot;5&quot; y=&quot;5&quot; width=&quot;54&quot; height=&quot;38&quot; rx=&quot;6&quot; fill=&quot;none&quot; stroke=&quot;white&quot; stroke-width=&quot;4&quot;/&gt;
+&lt;path d=&quot;M7 16H57&quot; stroke=&quot;white&quot; stroke-width=&quot;4&quot;/&gt;
+&lt;circle cx=&quot;43&quot; cy=&quot;32&quot; r=&quot;4&quot; fill=&quot;#287bff&quot;/&gt;
+&lt;circle cx=&quot;51&quot; cy=&quot;32&quot; r=&quot;4&quot; fill=&quot;#29c5ff&quot;/&gt;
+&lt;/svg&gt;
+&lt;b&gt;Card&lt;/b&gt;&lt;small&gt;Credit / Debit Card&lt;/small&gt;
+&lt;/button&gt;
+&lt;/div&gt;
+
+&lt;div id=&quot;upiFields&quot;&gt;
+&lt;label&gt;UPI ID&lt;/label&gt;
+&lt;input id=&quot;upi&quot; placeholder=&quot;example@upi&quot;&gt;
+&lt;p class=&quot;hint&quot;&gt;Approve payment in your UPI app. Never share your UPI PIN here.&lt;/p&gt;
+&lt;/div&gt;
+
+&lt;div id=&quot;cardFields&quot; class=&quot;hidden&quot;&gt;
+&lt;label&gt;Card Number&lt;/label&gt;
+&lt;input placeholder=&quot;XXXX XXXX XXXX XXXX&quot; disabled&gt;
+&lt;div style=&quot;display:flex;gap:12px&quot;&gt;
+&lt;div style=&quot;flex:1&quot;&gt;&lt;label&gt;Expiry Date&lt;/label&gt;&lt;input placeholder=&quot;MM / YY&quot; disabled&gt;&lt;/div&gt;
+&lt;div style=&quot;flex:1&quot;&gt;&lt;label&gt;CVV&lt;/label&gt;&lt;input placeholder=&quot;CVV&quot; disabled&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;p class=&quot;hint&quot;&gt;Card details will be entered securely on the payment gateway checkout page.&lt;/p&gt;
+&lt;/div&gt;
+
+&lt;button class=&quot;pay&quot; id=&quot;pay&quot; disabled&gt;Continue to Payment&lt;/button&gt;
+&lt;div class=&quot;status&quot; id=&quot;status&quot;&gt;&lt;/div&gt;
+&lt;/section&gt;
+&lt;p class=&quot;hint&quot;&gt;Secure Payment Preview · Real payment gateway integration required.&lt;/p&gt;
+&lt;/main&gt;
+
+&lt;script&gt;
+const credits=document.getElementById(&#x27;credits&#x27;);
+const total=document.getElementById(&#x27;total&#x27;);
+const error=document.getElementById(&#x27;error&#x27;);
+const pay=document.getElementById(&#x27;pay&#x27;);
+const status=document.getElementById(&#x27;status&#x27;);
+let method=&#x27;upi&#x27;;
+
+function calculate(){
+ const raw=credits.value.trim();
+ const n=Number(raw);
+ const valid=raw!==&#x27;&#x27; &amp;&amp; Number.isInteger(n) &amp;&amp; n&gt;=100;
+ total.textContent=valid?&#x27;₹&#x27;+(n*.25).toFixed(2):&#x27;₹0.00&#x27;;
+ error.textContent=raw!==&#x27;&#x27;&amp;&amp;!valid?&#x27;Minimum 100 whole credits are required.&#x27;:&#x27;&#x27;;
+ pay.disabled=!valid;
+ return valid;
+}
+credits.addEventListener(&#x27;input&#x27;,calculate);
+
+document.querySelectorAll(&#x27;.method&#x27;).forEach(btn=&gt;{
+ btn.addEventListener(&#x27;click&#x27;,()=&gt;{
+  method=btn.dataset.method;
+  document.querySelectorAll(&#x27;.method&#x27;).forEach(b=&gt;b.classList.toggle(&#x27;active&#x27;,b===btn));
+  document.getElementById(&#x27;upiFields&#x27;).classList.toggle(&#x27;hidden&#x27;,method!==&#x27;upi&#x27;);
+  document.getElementById(&#x27;cardFields&#x27;).classList.toggle(&#x27;hidden&#x27;,method!==&#x27;card&#x27;);
+  status.style.display=&#x27;none&#x27;;
+ });
+});
+
+pay.addEventListener(&#x27;click&#x27;,()=&gt;{
+ if(!calculate())return;
+ if(method===&#x27;upi&#x27;){
+  const id=document.getElementById(&#x27;upi&#x27;).value.trim();
+  status.textContent=/^[\w.-]{2,256}@[A-Za-z]{2,64}$/.test(id)
+   ?&#x27;Demo: UPI gateway integration is required. No payment has been made.&#x27;
+   :&#x27;Please enter a valid UPI ID.&#x27;;
+ }else{
+  status.textContent=&#x27;Demo: Secure card gateway integration is required. No payment has been made.&#x27;;
+ }
+ status.style.display=&#x27;block&#x27;;
+});
+calculate();
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+"></iframe></main>
+
 <!-- Delete the account: Yes or No -->
 <main id="delacc" hidden>
   <div class="ptop"><button class="back" type="button" data-go="settings" aria-label="वापस">←</button><h1 class="ptitle">अकाउंट डिलीट</h1></div>
@@ -394,9 +595,10 @@ textarea{min-height:76px;resize:vertical}
 <div id="modelbg" class="sheetbg" hidden></div>
 <div id="modelsheet" class="sheet" hidden role="dialog" aria-label="Select model">
   <div class="mhead"><button class="sheetx" id="modelx" type="button" aria-label="Close">✕</button><span>Select model</span></div>
-  <div class="mlist" role="radiogroup">
-    <button class="mitem" type="button" role="radio" aria-checked="true" data-ai="chat" data-name="AI चैट (GPT 5.6 Sol)"><span><b>GPT 5.6 Sol</b><small>AI चैट, वेबसाइट का पता ज़रूरी नहीं</small></span><span class="tick" aria-hidden="true">✓</span></button>
-    <button class="mitem" type="button" role="radio" aria-checked="false" data-ai="claude" data-name="Claude (Haiku 5.5)"><span><b>Haiku 5.5</b><small>Claude, वेबसाइट का पता ज़रूरी है</small></span><span class="tick" aria-hidden="true">✓</span></button>
+  <div class="mlist" id="coList" role="radiogroup"></div>
+  <div id="mList" hidden>
+    <div class="mhead"><button class="sheetx" id="mBack" type="button" aria-label="वापस">←</button><span id="mTitle"></span></div>
+    <div class="mlist" id="mItems" role="radiogroup"></div>
   </div>
 </div>
 
@@ -515,7 +717,7 @@ let chosenAI = 'chat';
 let attached = [];
 let mobile = '';
 let country = '91';
-const PAGES = ['phone', 'otp', 'email', 'chat', 'settings', 'account', 'chgemail', 'credits2', 'stg', 'stglist', 'stgview2', 'delacc'];
+const PAGES = ['phone', 'otp', 'email', 'chat', 'settings', 'account', 'chgemail', 'credits2', 'addcredit', 'stg', 'stglist', 'stgview2', 'delacc'];
 
 // The task this chat page is showing (its id from the server). Every message, question and reply goes to it.
 let jobId = null;        // the task on screen now (null = none yet)
@@ -750,6 +952,12 @@ function onSettingsPage(p) {
   if (p === 'stgview2') loadViewer();
   if (p === 'delacc') $('#delErr').textContent = '';
 }
+
+// ---- Add credits: the button opens the page where the way to pay is chosen ----
+let creditsFrom = 'credits2';   // where the buy page was opened from
+$('#addCreditBtn').addEventListener('click', () => { creditsFrom = 'credits2'; location.hash = 'addcredit'; });
+$('#addBack').addEventListener('click', () => { location.hash = creditsFrom; });
+
 
 async function fetchStorage(kind) {
   return (await fetch('/api/storage?uid=' + encodeURIComponent(UID) + (kind ? '&kind=' + kind : ''))).json();
@@ -1073,18 +1281,63 @@ function showAttached() {
 }
 
 // ---- Model choice in the chat ----
-function openModels() { $('#modelsheet').hidden = false; $('#modelbg').hidden = false; }
-function closeModels() { $('#modelsheet').hidden = true; $('#modelbg').hidden = true; }
+function openModels() { renderCompanies(); $('#modelsheet').hidden = false; $('#modelbg').hidden = false; }
+function closeModels() { pickTarget = null; $('#modelsheet').hidden = true; $('#modelbg').hidden = true; }
 $('#aichat').addEventListener('click', openModels);
 $('#modelbg').addEventListener('click', closeModels);
 $('#modelx').addEventListener('click', closeModels);
-document.querySelectorAll('.mitem').forEach(item => item.addEventListener('click', async () => {
-  chosenAI = item.dataset.ai;
-  $('#modelname').textContent = item.dataset.name;
-  document.querySelectorAll('.mitem').forEach(x => x.setAttribute('aria-checked', String(x === item)));
+// ---- The model picker: companies first; tapping one shows its models; the one chosen shows under the company ----
+const coChoice = {};   // company id -> the model chosen for it
+function coDefault(co) { return coChoice[co.id] || co.models[0][0]; }
+function renderCompanies() {
+  $('#mList').hidden = true; $('#coList').hidden = false;
+  const box = $('#coList'); box.innerHTML = '';
+  COMPANIES.forEach(co => {
+    const cur = coDefault(co);
+    const name = (co.models.find(x => x[0] === cur) || co.models[0])[1];
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'mitem';
+    b.innerHTML = '<span><b></b><small></small></span><span aria-hidden="true">›</span>';
+    b.querySelector('b').textContent = co.name;
+    b.querySelector('small').textContent = name;
+    b.addEventListener('click', () => openCompany(co));
+    box.appendChild(b);
+  });
+}
+function openCompany(co) {
+  $('#coList').hidden = true; $('#mList').hidden = false;
+  $('#mTitle').textContent = co.name;
+  const box = $('#mItems'); box.innerHTML = '';
+  const cur = coDefault(co);
+  co.models.forEach(([ai, name]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'mitem';
+    b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(ai === cur));
+    b.innerHTML = '<span><b></b></span><span class="tick" aria-hidden="true">✓</span>';
+    b.querySelector('b').textContent = name;
+    b.addEventListener('click', () => pickModel(co, ai, name));
+    box.appendChild(b);
+  });
+}
+let pickTarget = null;   // the browser whose model is being chosen (null = the chat's model)
+function pickModel(co, ai, name) {
+  if (pickTarget) {
+    const { t, w } = pickTarget;
+    pickTarget = null;
+    modelFor.set(t.id, ai);
+    w.ai = ai;
+    closeModels();
+    renderPanel();
+    post('/api/job_model', { job: t.id, ai });
+    return;
+  }
+  coChoice[co.id] = ai;
+  chosenAI = ai;
+  $('#modelname').textContent = name;
   closeModels();
-  await post('/api/model', { ai: chosenAI });
-}));
+  post('/api/model', { ai: chosenAI });
+}
+$('#mBack').addEventListener('click', renderCompanies);
 
 // ---- The question box (of the task on screen) ----
 // askQs: the questions of the current ask; askIdx: the one on screen; askAns: the answers so far
@@ -1381,8 +1634,19 @@ function hostOf(u) {
   try { return new URL(u).hostname; } catch (e) { return String(u || ''); }
 }
 
+const COMPANIES = [
+  { id: 'chatgpt', name: 'ChatGPT', models: [['chat', 'GPT 5.6 Sol'], ['gpt-6-3-astra', 'GPT-6.3 Astra'], ['gpt-6-2-sol', 'GPT-6.2 Sol'], ['gpt-6-1-terra', 'GPT-6.1 Terra'], ['gpt-6-luna', 'GPT-6 Luna'], ['gpt-6-2-astra', 'GPT-6.2 Astra']] },
+  { id: 'claude', name: 'Claude', models: [['claude', 'Haiku 5.5'], ['claude-opus-5-5', 'Claude Opus 5.5'], ['claude-sonnet-5-5', 'Claude Sonnet 5.5'], ['claude-fable-5-2', 'Claude Fable 5.2'], ['claude-mythos-5-2', 'Claude Mythos 5.2']] },
+  { id: 'deepseek', name: 'DeepSeek', models: [['deepseek-v4-flash', 'DeepSeek V4.1 Flash'], ['deepseek-v4-flash-1214', 'DeepSeek V4.1 Flash 1214'], ['deepseek-v4-pro', 'DeepSeek V4 Pro']] },
+  { id: 'gemini', name: 'Gemini (Google)', models: [['gemini-4-argon', 'Gemini 4 Argon'], ['gemini-4-carbon', 'Gemini 4 Carbon'], ['gemini-4-hydrogen', 'Gemini 4 Hydrogen'], ['gemini-4-neon', 'Gemini 4 Neon'], ['gemini-3.8-flash', 'Gemini 3.8 Flash'], ['gemini-3.1-pro', 'Gemini 3.1 Pro']] },
+  { id: 'perplexity', name: 'Perplexity AI', models: [['perplexity-sonar', 'Perplexity Sonar'], ['perplexity-sonar-pro', 'Perplexity Sonar Pro'], ['perplexity-sonar-reasoning-pro', 'Perplexity Sonar Reasoning Pro'], ['perplexity-sonar-deep-research', 'Perplexity Sonar Deep Research']] },
+  { id: 'llama', name: 'Llama (Meta)', models: [['llama-3-2-1b-instruct', 'Llama 3.2 1B Instruct'], ['llama-3-1-8b-instruct', 'Llama 3.1 8B Instruct']] },
+  { id: 'grok', name: 'Grok (xAI)', models: [['grok-4-7', 'Grok 4.7'], ['grok-4-6', 'Grok 4.6'], ['grok-4-5', 'Grok 4.5'], ['grok-4-1-fast', 'Grok 4.1 Fast']] },
+];
+const MODEL_LIST = COMPANIES.flatMap(c => c.models);
 function modelName(ai) {
-  return ai === 'chat' ? 'GPT 5.6 Sol' : 'Haiku 5.5';
+  const f = MODEL_LIST.find(x => x[0] === ai);
+  return f ? f[1] : 'Haiku 5.5';
 }
 
 // A website line from Part 9 (kind "site", or "complete" when it is finished)
@@ -1542,49 +1806,23 @@ function websiteRow(t, w, running) {
 }
 
 function modelRow(t, w) {
-  const key = t.id + '|' + w.host;
+  // The same picker as the chat: company first, then its models. The choice is only for this browser.
+  const cur = modelFor.get(t.id) || w.ai;
   const wrap = document.createElement('div');
   wrap.className = 'smodel';
-  const cur = modelFor.get(t.id) || w.ai;
-
   const pick = document.createElement('button');
   pick.type = 'button';
   pick.className = 'mpick';
-  pick.setAttribute('aria-haspopup', 'listbox');
-  const label = document.createElement('span'); label.textContent = modelName(cur);
-  const arrow = document.createElement('span'); arrow.textContent = openPick === key ? '▴' : '▾';
+  // the company's name on top, the model's name below it
+  const co = COMPANIES.find(c => c.models.some(x => x[0] === cur));
+  const label = document.createElement('span'); label.style.cssText = 'display:grid;text-align:left';
+  const coName = document.createElement('b'); coName.style.fontWeight = '600'; coName.textContent = co ? co.name : '';
+  const modelTxt = document.createElement('small'); modelTxt.style.color = 'var(--muted)'; modelTxt.textContent = modelName(cur);
+  label.appendChild(coName); label.appendChild(modelTxt);
+  const arrow = document.createElement('span'); arrow.textContent = '▾';
   pick.appendChild(label); pick.appendChild(arrow);
-  pick.addEventListener('click', e => {
-    e.stopPropagation();
-    openPick = openPick === key ? null : key;
-    renderPanel();
-  });
+  pick.addEventListener('click', () => { pickTarget = { t, w }; openModels(); });
   wrap.appendChild(pick);
-
-  if (openPick === key) {
-    const drop = document.createElement('div');
-    drop.className = 'mdrop';
-    drop.setAttribute('role', 'listbox');
-    [['chat', 'GPT 5.6 Sol'], ['claude', 'Haiku 5.5']].forEach(([ai, name]) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.setAttribute('role', 'option');
-      b.setAttribute('aria-checked', String(ai === cur));
-      const s = document.createElement('span'); s.textContent = name;
-      const tick = document.createElement('span'); tick.className = 'tick'; tick.textContent = '✓';
-      b.appendChild(s); b.appendChild(tick);
-      b.addEventListener('click', async e => {
-        e.stopPropagation();
-        modelFor.set(t.id, ai);
-        w.ai = ai;
-        openPick = null;
-        renderPanel();
-        await post('/api/job_model', { job: t.id, ai });
-      });
-      drop.appendChild(b);
-    });
-    wrap.appendChild(drop);
-  }
   return wrap;
 }
 
@@ -1761,43 +1999,4 @@ $('#sumx').addEventListener('click', closeSummary);
 
 // ---- Voice ----
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (!SR) { $('#mic').hidden = true; }
-else {
-  const rec = new SR();
-  rec.lang = 'hi-IN';
-  rec.interimResults = false;
-  rec.continuous = false;
-  let listening = false;
-  rec.onresult = e => {
-    const said = Array.from(e.results).map(r => r[0].transcript).join(' ').trim();
-    const t = $('#text');
-    t.value = (t.value ? t.value + ' ' : '') + said;
-  };
-  rec.onend = () => { listening = false; $('#mic').classList.remove('on'); };
-  rec.onerror = () => { listening = false; $('#mic').classList.remove('on'); };
-  $('#mic').addEventListener('click', () => {
-    if (listening) { rec.stop(); return; }
-    listening = true; $('#mic').classList.add('on');
-    rec.start();
-  });
-}
-
-async function loadCountries() {
-  try {
-    const list = await (await fetch('/api/countries')).json();
-    const sel = $('#country');
-    sel.innerHTML = '';
-    list.forEach(c => {
-      const o = document.createElement('option');
-      o.value = c.code; o.textContent = c.name + ' (+' + c.code + ')';
-      if (c.code === '91') o.selected = true;
-      sel.appendChild(o);
-    });
-  } catch (e) {}
-}
-loadCountries();
-show();
-setInterval(loadCredits, 10000);
-</script>
-</body></html>
-"""
+if (!SR) { $('#mic').hidden =
