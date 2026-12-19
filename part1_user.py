@@ -150,12 +150,12 @@ def set_ai(ai: str) -> None:
     default_ai = ai
 
 
-def set_job_ai(job_id, ai: str) -> bool:
+def set_job_ai(job_id, ai: str, name: str = "") -> bool:
     job = jobs.get(str(job_id or ""))
     if job is None or job["done"]:
         return False
     job["ai"] = ai
-    emit(job["id"], "step", "AI बदल दिया गया: " + ("Claude (Haiku 5.5)" if ai == "claude" else "AI चैट (GPT 5.6 Sol)"))
+    emit(job["id"], "step", "AI बदल दिया गया: " + (name or ai))
     return True
 
 
